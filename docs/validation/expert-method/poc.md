@@ -276,3 +276,27 @@ Known, not blocking. Recorded here so they are not reopened:
 - Not applicable: a state file without `max_total` gets two errors in a
   row on a changed relock. raise-the-bar is new on this branch, so no
   such state exists outside development runs.
+
+## End-to-end runs (Task 7 steps 2 and 3, 2026-11-29): stopped halfway
+
+The user ran both cases with `claude --plugin-dir` on the 0.2.0 build,
+invoked as `/technical-decisions:raise-the-bar`, and stopped each one
+during round 1. The user then chose to try the skill on a real project
+instead of finishing these runs.
+
+- Announcement case: steps 0–3 ran in order. The judge was codex with a
+  model the user named, `same_model: false`. The baseline was 5/20.
+  `preview` was shown and approved before each send. At G1 the threshold
+  was locked as `--pass-total 16` after `verify`. Round 1 changed only
+  `ANNOUNCEMENT.md`. The user stopped at the round-1 send.
+- Measurable case: steps 0–3 ran in order, with 5 judge files locked: a
+  bench script, a copy of the original implementation, the tests and the
+  corpus. G1 was approved after `verify`. Round 1 changed only
+  `wordstats/report.py`, and `verify` passed. The user stopped after
+  round 1.
+- No judge.py call gave an unexpected result. In both cases the agent
+  corrected its own wording (the p95 definition, a missing `--model`)
+  before the gate.
+
+NOT VERIFIED by these runs: the deliberate judge edit after G1, its
+`verify` exit 3, G2, the stretch stage and the final report.
