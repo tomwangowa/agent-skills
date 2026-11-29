@@ -29,6 +29,7 @@
     {"id":"pr-review-assistant","category":"quality-gates","lifecycle":"promoted","invocation_intent":"model","surfaces":{"routable":true,"listed_in_readme":false,"sync":true}},
     {"id":"presentation-planner","category":"content-generation","lifecycle":"promoted","invocation_intent":"model","surfaces":{"routable":true,"listed_in_readme":false,"sync":true}},
     {"id":"qa-to-notes","category":"content-generation","lifecycle":"personal","invocation_intent":"user","surfaces":{"routable":true,"listed_in_readme":false,"sync":true}},
+    {"id":"raise-the-bar","category":"design-planning","lifecycle":"experimental","invocation_intent":"user","surfaces":{"routable":true,"listed_in_readme":false,"sync":true}},
     {"id":"repo-sync","category":"productivity-tracking","lifecycle":"promoted","invocation_intent":"model","surfaces":{"routable":true,"listed_in_readme":false,"sync":true}},
     {"id":"report-generator","category":"content-generation","lifecycle":"personal","invocation_intent":"user","surfaces":{"routable":true,"listed_in_readme":false,"sync":true}},
     {"id":"research-cross-validator","category":"research-critical-thinking","lifecycle":"promoted","invocation_intent":"model","surfaces":{"routable":true,"listed_in_readme":false,"sync":true}},

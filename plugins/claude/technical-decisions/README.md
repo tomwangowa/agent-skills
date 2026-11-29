@@ -1,6 +1,6 @@
 # technical-decisions
 
-Version 0.1.4; claude CLI.
+Version 0.2.0; claude CLI.
 
 Included skills:
 
@@ -10,6 +10,7 @@ Included skills:
 - `technical-decisions:deep-reading`
 - `technical-decisions:micro-poc-validator`
 - `technical-decisions:narrative-auditor`
+- `technical-decisions:raise-the-bar`
 - `technical-decisions:research-cross-validator`
 - `technical-decisions:research-synthesis`
 - `technical-decisions:tech-feasibility`

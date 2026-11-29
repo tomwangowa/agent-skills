@@ -43,7 +43,17 @@ Each entry uses two labels:
 
 ## [Unreleased]
 
-No changes have been collected for the next release batch yet.
+### 繁體中文
+
+#### Added
+
+- `[minor][core]` 新增 `raise-the-bar`（`technical-decisions` 0.2.0，實驗性、僅由使用者呼叫）：先寫出以成果為主的任務，用專家方法取代角色扮演提示，在修改前鎖定外部評審，並以「不合理目標」引出點子。附帶 `scripts/judge.py` 與 `agents/openai.yaml`。
+
+### English
+
+#### Added
+
+- `[minor][core]` Added `raise-the-bar` (`technical-decisions` 0.2.0, experimental, user-invoked only): states an outcome-first task, uses expert methods instead of role prompts, locks an outside judge before any change, and uses an unreasonable goal to draw out ideas. Ships `scripts/judge.py` and `agents/openai.yaml`.
 
 ## [v0.1.0] — 2026-09-21
 

@@ -68,6 +68,17 @@
       }
     },
     {
+      "category": "design-planning",
+      "id": "raise-the-bar",
+      "invocation_intent": "user",
+      "lifecycle": "experimental",
+      "surfaces": {
+        "listed_in_readme": false,
+        "routable": true,
+        "sync": true
+      }
+    },
+    {
       "category": "research-critical-thinking",
       "id": "research-cross-validator",
       "invocation_intent": "model",

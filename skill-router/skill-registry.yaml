@@ -213,6 +213,10 @@ categories:
           - "challenge my plan"
           - "壓力測試"
 
+      - id: raise-the-bar
+        triggers:
+          - "raise-the-bar"
+
       - id: claude-workflow-designer
         triggers:
           - "Claude Code workflow"
