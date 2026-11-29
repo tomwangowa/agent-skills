@@ -56,7 +56,7 @@
     {
       "name": "technical-decisions",
       "display_name": "Towa: Technical Decisions",
-      "version": "0.1.4",
+      "version": "0.2.0",
       "skills": [
         "brainstorming",
         "assumption-extractor",
@@ -64,6 +64,7 @@
         "deep-reading",
         "micro-poc-validator",
         "narrative-auditor",
+        "raise-the-bar",
         "research-cross-validator",
         "research-synthesis",
         "tech-feasibility",
@@ -91,6 +92,8 @@
         "deep-reading/references/output-contract.md",
         "deep-reading/references/progressive-reading.md",
         "deep-reading/references/synthesis.md",
+        "raise-the-bar/agents/openai.yaml",
+        "raise-the-bar/scripts/judge.py",
         "tech-research-pipeline/agents/openai.yaml",
         "role-orchestrator/agents/openai.yaml",
         "role-orchestrator/pm-agent-prompt.md",

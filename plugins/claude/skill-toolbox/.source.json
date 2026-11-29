@@ -1,5 +1,5 @@
 {
-  "catalog_sha256": "917684571d84e9a47e215a54dae8918c77723f1246d274720dba086151839f52",
+  "catalog_sha256": "39030b37d7e9cf41fc8ce00cbb0463c43e9b56d09ecd19d3da130f68d2885f0c",
   "contracts_sha256": "75c99ca57e6f47a514dc1cf8c2d2a14c0d93b93368905150b86fb4410be9c3f7",
   "package": {
     "dependencies": [
@@ -74,7 +74,7 @@
     "skill-auditor/scripts/audit_skill.sh": "cdf936f91c69c9429d605700b1798f2e7ee058b4a06f784e850661286b385ed9",
     "skill-router/SKILL.md": "6480a4ec73e72f0f4b35a08df39d1c7e4825d0b19ecb1963642e164e77e84868",
     "skill-router/agents/openai.yaml": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "skill-router/skill-registry.yaml": "f514512bc079077f7ff0fd49efbc8265dd62ea843bd9f9c0bd9fdac1bd79c699",
+    "skill-router/skill-registry.yaml": "9773866cf14ee29a566cf3649f93c9e21d83e3ce769d32f0c7b537891361dc46",
     "skill-sync/SKILL.md": "053fd904f5b18ca7b88458329243ccbd84e43fbd481995d45d32f8c13581fc52",
     "skill-sync/agents/openai.yaml": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
     "skill-sync/scripts/sync.sh": "91dadec06f2b0bbedf220d559fc28e45dde2e7dd6699b5c28c5d93097313148a"

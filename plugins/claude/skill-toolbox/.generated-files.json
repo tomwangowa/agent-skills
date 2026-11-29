@@ -6,7 +6,7 @@
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "388d27a77b4dd69535c9688bb82ebdc8099955a871211647812f27013b93c533"
+      "sha256": "b928d34d6283267206cd4f71e268384d3f28c5afb6025bec6ba0ecb5bf0ed1ac"
     },
     "README.md": {
       "mode": 420,
@@ -54,7 +54,7 @@
     },
     "skills/package-index.json": {
       "mode": 420,
-      "sha256": "f67227a1d2a23ea041ea59383cbaa51dcce212ba3c10c590838c03efa467cbbc"
+      "sha256": "63c8c3603a162c3f8b88c63a36d5fde44662c25d3acd2f463a11a028c9681e33"
     },
     "skills/skill-auditor/README.md": {
       "mode": 420,

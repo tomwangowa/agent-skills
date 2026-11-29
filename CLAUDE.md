@@ -47,6 +47,7 @@ Followed by markdown content containing:
 ### Design & Development Process
 
 - **brainstorming** — Socratic design dialogue before any implementation; produces approved design doc
+- **raise-the-bar** — User-invoked, experimental. Turns an outcome-first task into expert methods instead of role prompts, with an outside judge locked before changes and an unreasonable goal to draw out ideas
 - The following skills are provided by the **superpowers plugin** (use `superpowers:skill-name` format): `test-driven-development`, `systematic-debugging`, `writing-plans`, `executing-plans`, `dispatching-parallel-agents`, `subagent-driven-development`, `requesting-code-review`, `receiving-code-review`, `finishing-a-development-branch`, `using-git-worktrees`, `writing-skills`
 
 ### Productivity & Analysis
