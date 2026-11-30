@@ -212,20 +212,75 @@ trufflehog 3.97.5 (the first with `--no-ignore-tag`). The script checks each
 scanner's `--help` for that flag first. An older scanner does not run: the
 script prints the version it needs and gives exit `3`, never a pass.
 
-The scanned content cannot hide its own findings:
+Config files, inline comments and ignore files in the scanned content cannot
+hide its findings:
 
-- gitleaks uses its built-in rules, not the target's `.gitleaks.toml`, unless
-  you set `GITLEAKS_CONFIG` or `GITLEAKS_CONFIG_TOML` yourself.
+- gitleaks uses the rules file bundled next to the script,
+  `scripts/gitleaks-rules.toml`, not the target's `.gitleaks.toml`, unless
+  you set `GITLEAKS_CONFIG` or `GITLEAKS_CONFIG_TOML` yourself (a user
+  config replaces the bundled file). The bundled file is gitleaks v8.30.1's
+  built-in rules with eight global path skips removed (`gitleaks.toml`;
+  images, including `.svg`; fonts; Office, PDF and binary file extensions;
+  files named like bundled JavaScript libraries, such as `bootstrap*.js` or
+  `jquery*.js`; `javascript.json`; `verification-metadata.xml`;
+  `Database.refactorlog`) and with the `gcp-api-key` rule's allowlist of
+  example keys removed. Files with those names or extensions are no longer
+  skipped by path. The rules stay at v8.30.1 whatever gitleaks version is
+  installed; gitleaks older than 8.21 ignores the per-rule allowlists in it
+  and may report more. If the file is missing or unreadable and you set no config, the
+  script prints `NOT VERIFIED` and gives exit `3`; it does not fall back to
+  gitleaks' built-in rules.
 - `gitleaks:allow` and `trufflehog:ignore` comments are ignored
   (`--ignore-gitleaks-allow`, `--no-ignore-tag`).
 - A `.gitleaksignore` in the directory you run the script from is not used.
 - gitleaks always applies a `.gitleaksignore` in the target root, and no flag
   turns that off, so when one is present the result is exit `2`
-  (NEEDS_REVIEW): check what it hides before exposing the content.
+  (NEEDS_REVIEW): check what it hides before exposing the content. Its
+  entries can hide findings from both the files scan and the history scan,
+  so a `PASS (files)` or `PASS (history)` line printed before that
+  NEEDS_REVIEW line may be missing findings.
 
 A repository that silences known false positives with these mechanisms, as
 this repository's CI policy allows, therefore gets findings from this script
 that CI does not report.
+
+gitleaks now finds text in `.svg` files, text in files whose name has an
+image, font, Office, PDF or binary extension but whose content is text, text
+after a PNG or JPEG header, and secrets in files such as `src/bootstrap.js`.
+
+What gitleaks still does not find:
+
+- Content gitleaks detects from its header as binary or as a document,
+  whatever the file is named: PDF (`%PDF`), executables (PE, ELF, Mach-O),
+  OLE Office files (`.doc`, `.xls`), `.docx` and `.xlsx` (even with
+  `--max-archive-depth`), TrueType and OpenType fonts, SQLite databases, and
+  gzip and other archives. Archives are opened only with
+  `--max-archive-depth`, which this script does not set. trufflehog finds
+  the `.docx` case.
+- Paths the kept path entries skip, whatever the content: `node_modules`,
+  `bower_components`, Go `vendor/` module paths (`vendor/modules.txt`,
+  `vendor/github.com/...` and the like), `vendor/bundle` and `vendor/ruby`,
+  lockfiles (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`,
+  `npm-shrinkwrap.json`, `deno.lock`, `Pipfile.lock`, `poetry.lock`,
+  `gradle.lockfile`), any file whose name ends in `go.mod`, `go.sum`,
+  `go.work` or `go.work.sum` (so `ergo.mod` too), build wrappers (`gradlew`,
+  `mvnw`, `MavenWrapperDownloader.java`), `lib/` or `lib64/` under any
+  directory named `env`, `venv` or `virtualenv` (any case), `lib/python*`
+  and `*.dist-info` trees, any `.gem` file, and `.git`. A plain
+  `vendor/foo/x.env` is scanned. The target can therefore still hide content
+  by placing it under one of these paths; check them yourself when that
+  matters. A single-file target whose name matches one of them, such as
+  `package-lock.json`, is not read at all and reports PASS.
+- Files and directories the current user cannot read. gitleaks skips them
+  and can still report PASS; a target directory the script cannot enter
+  gives exit `3`.
+- Content reached only through a symlink. Neither gitleaks nor trufflehog
+  follows a single-file target that is a symlink, or symlinks inside a
+  directory target. A target that is itself a symlink to a directory is
+  scanned by gitleaks; trufflehog does not follow it and reports PASS.
+- The bundled rules file contains one gitleaks rule's regex text, so scanning
+  a tree that includes the plugin itself reports that file once under
+  gitleaks. trufflehog 3.99.8 reports nothing in it.
 
 Before committing staged changes, run:
 

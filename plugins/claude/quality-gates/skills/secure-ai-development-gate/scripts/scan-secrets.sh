@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 
 set -euo pipefail
+# An exported CDPATH would make `cd` and `pushd` with a relative target enter a
+# directory of the same name elsewhere, so a different directory got scanned.
+unset CDPATH
 
 TARGET="${1:-.}"
 
@@ -17,9 +20,9 @@ echo "== Secure AI Development Gate =="
 echo "Secret scan target: $TARGET"
 echo
 
-# Work files (scanner reports and the gitleaks config) live in one folder that
-# is removed on exit.
-WORK="$(mktemp -d)"
+# Work files (scanner reports and an empty folder for gitleaks) live in one
+# folder that is removed on exit.
+WORK="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$WORK"' EXIT
 
 # History is scanned only when the target is the root of a repository with
@@ -122,20 +125,46 @@ run_gitleaks() {
   echo "[scanner] gitleaks"
 
   # The target must not choose the rules. Without --config, gitleaks loads the
-  # target's own .gitleaks.toml, whose allowlist can hide every finding; this
-  # config uses the built-in rules instead. A config the user set through
-  # GITLEAKS_CONFIG or GITLEAKS_CONFIG_TOML is the user's choice and is kept.
+  # target's own .gitleaks.toml, whose allowlist can hide every finding, so
+  # --config points at a rules file bundled next to this script. It is a copy
+  # of the gitleaks default rules, not `[extend] useDefault = true`: extending
+  # the default adds its global allowlist, which skips files by type (.svg,
+  # .png, fonts, office files, ...) and by name, so a secret inside one passed.
+  # The bundled copy has those entries removed (see its header). A config the
+  # user set through GITLEAKS_CONFIG or GITLEAKS_CONFIG_TOML is the user's
+  # choice and is kept; the bundled file is then not needed.
   # --ignore-gitleaks-allow likewise stops `gitleaks:allow` comments in the
   # target from hiding lines. gitleaks also reads a .gitleaksignore from the
   # directory the script runs in (the default of --gitleaks-ignore-path is
   # "."), so running from a repository root on a subdirectory would apply that
   # repository's ignore list; an empty folder turns that off.
+  # The files scan runs from inside the target and scans "." (or the file's
+  # basename), because the bundled rules still skip paths such as
+  # node_modules/ and vendor/ by pattern, and gitleaks matches them against the
+  # path it is given: scanning an absolute path would skip a target that merely
+  # sits under a node_modules directory. The script's own work files use
+  # absolute paths, so the change of directory does not affect them; findings
+  # show paths relative to the target.
+  # For the same reason a relative GITLEAKS_CONFIG path is made absolute here,
+  # against the caller's directory: resolved later it would point into the
+  # target, which could then supply the rules. GITLEAKS_CONFIG_TOML holds
+  # config text, not a path, and is left alone.
+  if [[ -n "${GITLEAKS_CONFIG:-}" && "$GITLEAKS_CONFIG" != /* ]]; then
+    export GITLEAKS_CONFIG="$PWD/$GITLEAKS_CONFIG"
+  fi
   mkdir "$WORK/no-gitleaksignore"
   local args=(--no-banner --redact --ignore-gitleaks-allow --report-format json
     --gitleaks-ignore-path "$WORK/no-gitleaksignore")
   if [[ -z "${GITLEAKS_CONFIG:-}" && -z "${GITLEAKS_CONFIG_TOML:-}" ]]; then
-    printf '[extend]\nuseDefault = true\n' >"$WORK/gitleaks.toml"
-    args+=(--config "$WORK/gitleaks.toml")
+    local script_dir rules
+    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+    rules="$script_dir/gitleaks-rules.toml"
+    if [[ ! -f "$rules" || ! -r "$rules" ]]; then
+      echo "ERROR: the bundled gitleaks rules file is missing or unreadable: $rules"
+      echo "NOT VERIFIED: the gitleaks scan did not run."
+      return "$EXIT_ERROR"
+    fi
+    args+=(--config "$rules")
   fi
 
   # `gitleaks dir` and `gitleaks git` exist from 8.19; older versions use
@@ -160,11 +189,28 @@ run_gitleaks() {
     modern=1
   fi
 
-  if [[ "$modern" -eq 1 ]]; then
-    gitleaks_scan "files" "$WORK/gitleaks-files.json" dir "$TARGET" "${args[@]}"
+  # Scan from inside the target: its directory, or the parent of a single file.
+  local scan_dir scan_path
+  if [[ -d "$TARGET" ]]; then
+    scan_dir="$TARGET"
+    scan_path="."
   else
-    gitleaks_scan "files" "$WORK/gitleaks-files.json" detect --no-git --source "$TARGET" "${args[@]}"
+    scan_dir="$(dirname -- "$TARGET")"
+    # ./ keeps a basename that starts with "-" from being read as a flag.
+    scan_path="./$(basename -- "$TARGET")"
   fi
+  # pushd, not a subshell: gitleaks_scan records its result in FOUND / FAILED.
+  if ! pushd -- "$scan_dir" >/dev/null; then
+    echo "ERROR: cannot enter $scan_dir to scan it."
+    echo "NOT VERIFIED: the gitleaks scan did not run."
+    return "$EXIT_ERROR"
+  fi
+  if [[ "$modern" -eq 1 ]]; then
+    gitleaks_scan "files" "$WORK/gitleaks-files.json" dir "$scan_path" "${args[@]}"
+  else
+    gitleaks_scan "files" "$WORK/gitleaks-files.json" detect --no-git --source "$scan_path" "${args[@]}"
+  fi
+  popd >/dev/null
 
   if [[ "$HISTORY" == "scan" ]]; then
     if [[ "$modern" -eq 1 ]]; then

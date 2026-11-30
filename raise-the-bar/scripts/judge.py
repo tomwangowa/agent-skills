@@ -654,8 +654,8 @@ def _scan(scanner: Path | None, run_dir: Path,
 
     staged is (copy name, bytes, source or None) in send-directory order. Each file is written as
     file-<n>.txt to a scan-* directory beside the send directory (the judge never sees it), and the
-    scanner runs there on '.': copies keep their source extension, and gitleaks' built-in allowlist
-    skips paths such as *.svg or */node_modules/*, so scanning the send directory could pass a secret.
+    scanner runs there on '.': copies keep their source extension, and gitleaks' path allowlists skip
+    some names and paths (such as */node_modules/*), so scanning the send directory could pass a secret.
     The staging directory is always removed.
     """
     if scanner is None:
