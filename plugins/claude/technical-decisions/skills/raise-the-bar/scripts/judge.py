@@ -52,6 +52,8 @@ DETECT_VERSION_TIMEOUT = 10
 RUNTIMES = ('claude', 'codex')
 BLOCKED_AGENT = 'gemini'
 SCAN_TIMEOUT = 300
+DEFAULT_SCANNER = Path(__file__).resolve().parent / 'scan-secrets.sh'
+FALLBACK_MARKER = '[scanner] fallback pattern scan'
 PROMPT_NAME = 'PROMPT.md'
 SCHEMA_NAME = 'schema.json'
 SCORE_KEYS = ('criteria', 'total', 'max_total', 'verdict')
@@ -646,24 +648,43 @@ def _write_new(path: Path, data: bytes) -> None:
         handle.write(data)
 
 
-def _scan(scanner: Path | None, workdir: Path, copies: list[tuple[str, Path]]) -> tuple[bool, str]:
-    """Run the secret scanner on the isolated directory. Exit 2 refuses; other failures mean unscanned."""
+def _scan(scanner: Path | None, run_dir: Path,
+          staged: list[tuple[str, bytes, Path | None]]) -> tuple[bool, str]:
+    """Secret-scan a staging copy of the files to send. Exit 2 refuses; other failures mean unscanned.
+
+    staged is (copy name, bytes, source or None) in send-directory order. Each file is written as
+    file-<n>.txt to a scan-* directory beside the send directory (the judge never sees it), and the
+    scanner runs there on '.': copies keep their source extension, and gitleaks' built-in allowlist
+    skips paths such as *.svg or */node_modules/*, so scanning the send directory could pass a secret.
+    The staging directory is always removed.
+    """
     if scanner is None:
-        return False, 'not scanned: no secret scanner given'
+        return False, 'not scanned: secret scanning turned off (--no-secret-scanner)'
+    staging = None
     try:
-        proc = subprocess.run(['bash', str(Path(scanner).absolute()), str(workdir)],
+        staging = Path(tempfile.mkdtemp(prefix='scan-', dir=run_dir))
+        for n, (_, data, _) in enumerate(staged, 1):
+            _write_new(staging / f'file-{n}.txt', data)
+        proc = subprocess.run(['bash', str(Path(scanner).absolute()), '.'], cwd=staging,
                               capture_output=True, text=True, encoding='utf-8', errors='replace',
                               stdin=subprocess.DEVNULL, timeout=SCAN_TIMEOUT)
     except subprocess.TimeoutExpired:
         return False, f'not scanned: secret scanner timed out after {SCAN_TIMEOUT} s'
     except OSError as exc:
         return False, f'not scanned: secret scanner could not run: {exc}'
+    finally:
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
     if proc.returncode == 0:
+        if FALLBACK_MARKER in proc.stdout:
+            return False, ('not scanned: only the fallback pattern scan ran; '
+                           'gitleaks and trufflehog are not installed')
         return True, 'scanned: no findings'
     if proc.returncode == 2:
-        names = '; '.join(f'{name} is {source}' for name, source in copies)
+        names = '; '.join(f'file-{n}.txt is {name} ({source if source is not None else "generated"})'
+                          for n, (name, _, source) in enumerate(staged, 1))
         raise JudgeError(f'secret scan found potential secrets, nothing was sent. '
-                         f'Scanner: {proc.stdout.strip()[:2000]} Copies: {names}', EXIT_SECRET)
+                         f'Scanner: {proc.stdout.strip()[:2000]} Scanned files: {names}', EXIT_SECRET)
     return False, (f'not scanned: secret scanner exited {proc.returncode}: '
                    f'{_summary(proc.stdout or proc.stderr)}')
 
@@ -688,7 +709,7 @@ def _preview_id(files: list[dict], command: list[str], sources) -> str:
 
 
 def preview(run_dir: Path, agent: str, model: str, writer_model: str, rubric: Path,
-            artifacts: list[Path], scanner: Path | None = None,
+            artifacts: list[Path], scanner: Path | None = DEFAULT_SCANNER,
             max_cost: str | None = None) -> dict:
     """Copy only the locked rubric and the artifacts into R/send-<n>/ and record what send would run.
 
@@ -735,7 +756,9 @@ def preview(run_dir: Path, agent: str, model: str, writer_model: str, rubric: Pa
                  for name, data in contents]
         send_names = [name for name, _ in contents if name != SCHEMA_NAME]
         command, _ = _command(agent, model, workdir, send_names, max_cost, dict(contents))
-        scanned, scan_note = _scan(scanner, workdir, [(name, source) for name, source, _ in inputs])
+        source_of = {name: source for name, source, _ in inputs}
+        scanned, scan_note = _scan(scanner, run_dir,
+                                   [(name, data, source_of.get(name)) for name, data in contents])
         cli_version = _cli_version(agent, workdir)
         source_list = [{'name': name, 'path': str(source.resolve()),
                         'sha256': hashlib.sha256(data).hexdigest()} for name, source, data in inputs]
@@ -983,10 +1006,13 @@ def _build_parser() -> argparse.ArgumentParser:
     p_preview.add_argument('--rubric', required=True, type=Path)
     p_preview.add_argument('--artifact', required=True, action='extend', nargs='+', type=Path,
                            dest='artifacts', metavar='FILE')
-    p_preview.add_argument('--secret-scanner', type=Path, metavar='PATH',
-                           help='bash script run on the isolated directory (exit 0 clean, 2 secrets '
-                                'found). Warning: quality-gates\' scan-secrets.sh currently reports '
-                                'non-git directories as clean, so do not rely on it here')
+    scan_group = p_preview.add_mutually_exclusive_group()
+    scan_group.add_argument('--secret-scanner', type=Path, metavar='PATH',
+                            help='bash script run instead of the bundled scan-secrets.sh, in a '
+                                 'staging copy of the files to send with "." as its argument '
+                                 '(exit 0 clean, 2 secrets found)')
+    scan_group.add_argument('--no-secret-scanner', action='store_true',
+                            help='do not scan; preview reports not scanned and send needs --ack-unscanned')
     p_preview.add_argument('--max-cost', metavar='USD',
                            help=f'omp only: cost cap in USD (default {DEFAULT_MAX_COST}); '
                                 'refused for codex and claude')
@@ -1034,8 +1060,9 @@ def _cmd_validate_score(args) -> int:
 
 
 def _cmd_preview(args) -> int:
+    scanner = None if args.no_secret_scanner else args.secret_scanner or DEFAULT_SCANNER
     result = preview(args.run, args.agent, args.model, args.writer_model, args.rubric, args.artifacts,
-                     args.secret_scanner, max_cost=args.max_cost)
+                     scanner, max_cost=args.max_cost)
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0
 

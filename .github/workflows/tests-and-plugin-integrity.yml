@@ -93,6 +93,8 @@ jobs:
       - name: Release artifact integrity
         run: python3 scripts/check_plugin_release.py
       - name: Python tests
+        env:
+          GITLEAKS_BIN: ${{ runner.temp }}/bin/gitleaks
         run: python3 -m unittest discover -s tests
       - name: Server tests
         working-directory: skills-query-server

@@ -4,3 +4,7 @@
 # Each line is pinned to one commit, file, rule and line.
 6cbe1e0da3b79d9bb428885c13516800dc426d5a:plugins/codex/quality-gates/.source.json:generic-api-key:75
 6cbe1e0da3b79d9bb428885c13516800dc426d5a:plugins/claude/quality-gates/.source.json:generic-api-key:75
+# Same false positive for the bundled copy raise-the-bar/scripts/scan-secrets.sh
+# in plugins/*/technical-decisions/.source.json.
+9023bd8ee0832ee99fe9cb3aaf8e71fdb0279ac8:plugins/claude/technical-decisions/.source.json:generic-api-key:115
+9023bd8ee0832ee99fe9cb3aaf8e71fdb0279ac8:plugins/codex/technical-decisions/.source.json:generic-api-key:115

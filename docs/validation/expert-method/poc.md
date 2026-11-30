@@ -62,14 +62,9 @@ absolute `<tmp>` path (no user name in it on macOS).
 
 ## Known issues
 
-- Secret scanning is off in this release: SKILL.md never passes
-  `--secret-scanner`. quality-gates'
-  `secure-ai-development-gate/scripts/scan-secrets.sh` reports non-git
-  directories, such as the isolated send directory, as clean:
-  `gitleaks detect --source` scans 0 commits there, while `gitleaks dir`
-  finds the secrets (reproduced 2026-11-28). Its trufflehog branch runs
-  without `--no-verification` (read in the code, not run). A separate change
-  must fix the scanner before it is re-enabled.
+- Secret scanning: fixed in technical-decisions 0.2.1 (quality-gates 0.2.3
+  scanner, bundled copy in raise-the-bar). See
+  `docs/superpowers/specs/2026-11-30-raise-the-bar-secret-scan-design.md`.
 
 ## Reverse checks (Task 7 Step 1, 2026-11-28)
 

@@ -135,14 +135,10 @@ apps` and receives content on stdin, and omp needs stdin from `/dev/null`.
 
 The judge prompt is a fixed template holding only the rubric and artifacts. It
 asks for a score per criterion with a quoted excerpt as evidence and forbids
-rewriting. judge.py can run a secret scanner on the isolated directory
-(`--secret-scanner`), but this release does not pass one (user decision,
-2026-11-28): quality-gates' `secure-ai-development-gate/scripts/scan-secrets.sh`
-reports non-git directories as clean, because `gitleaks detect --source` scans
-0 commits there while `gitleaks dir` finds the secrets, and its trufflehog
-branch runs without `--no-verification`. A separate change must fix the
-scanner before it is re-enabled. Until then every preview reports "not
-scanned" and send requires `--ack-unscanned` plus explicit user consent.
+rewriting. `preview` scans the isolated directory by default, with the bundled
+copy of quality-gates' fixed `scan-secrets.sh`. See
+`2026-11-30-raise-the-bar-secret-scan-design.md`, which supersedes the
+2026-11-28 decision to pass no scanner.
 Every send needs the user's approval of that preview.
 
 ## Error handling
