@@ -6,13 +6,16 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from scripts import scan_pr_secrets
 from scripts.scan_pr_secrets import (
     ScanFailure,
     _scrub,
     parse_gitleaks_report,
     parse_trufflehog_report,
     resolve_scan_range,
+    trufflehog_command,
 )
 
 
@@ -151,6 +154,67 @@ class ScanPrSecretsTests(unittest.TestCase):
         finally:
             os.chdir(original_cwd)
         self.assertEqual(raised.exception.category, "range_validation")
+
+    def test_trufflehog_command_disables_self_update(self):
+        command = trufflehog_command(Path("/x/trufflehog"), "a" * 40, "b" * 40)
+        self.assertIn("--no-update", command)
+
+    def test_trufflehog_command_keeps_scan_arguments(self):
+        command = trufflehog_command(Path("/x/trufflehog"), "a" * 40, "b" * 40)
+        self.assertEqual(
+            command,
+            [
+                "/x/trufflehog",
+                "git",
+                "file://.",
+                "--since-commit",
+                "a" * 40,
+                "--branch",
+                "b" * 40,
+                "--json",
+                "--no-update",
+                "--no-verification",
+                "--results=verified,unverified,unknown",
+                "--fail",
+                "--fail-on-scan-errors",
+            ],
+        )
+
+    def test_main_runs_trufflehog_with_no_update(self):
+        stubs = {}
+        for name in ("gitleaks", "trufflehog"):
+            stub = self.root / name
+            stub.write_text("#!/bin/sh\n", encoding="utf-8")
+            stub.chmod(0o755)
+            stubs[name] = stub
+        base_sha, head_sha, merge_base = "c" * 40, "d" * 40, "e" * 40
+        environment = {
+            "BASE_SHA": base_sha,
+            "HEAD_SHA": head_sha,
+            "RUNNER_TEMP": str(self.root),
+            "GITLEAKS_BIN": str(stubs["gitleaks"]),
+            "TRUFFLEHOG_BIN": str(stubs["trufflehog"]),
+        }
+        commands = {}
+
+        def fake_run_scanner(tool, command, stdout_path, stderr_path):
+            commands[tool] = command
+            raise ScanFailure(tool, "execution_failed")
+
+        with mock.patch.dict(os.environ, environment), mock.patch.object(
+            scan_pr_secrets,
+            "resolve_scan_range",
+            return_value=(merge_base, f"{merge_base}..{head_sha}"),
+        ), mock.patch.object(
+            scan_pr_secrets, "_run_scanner", side_effect=fake_run_scanner
+        ), mock.patch("builtins.print"):
+            scan_pr_secrets.main()
+
+        self.assertIn("--no-update", commands["TruffleHog"])
+        self.assertEqual(
+            commands["TruffleHog"],
+            trufflehog_command(stubs["trufflehog"].resolve(), merge_base, head_sha),
+        )
 
     @staticmethod
     def run_git(*arguments, cwd):

@@ -290,6 +290,25 @@ def _run_scanner(
         raise ScanFailure(tool, "execution_failed") from None
 
 
+def trufflehog_command(trufflehog_bin: Path, merge_base: str, head_sha: str) -> list[str]:
+    """Build the TruffleHog argv, keeping the pinned binary from self-updating."""
+    return [
+        str(trufflehog_bin),
+        "git",
+        "file://.",
+        "--since-commit",
+        merge_base,
+        "--branch",
+        head_sha,
+        "--json",
+        "--no-update",
+        "--no-verification",
+        "--results=verified,unverified,unknown",
+        "--fail",
+        "--fail-on-scan-errors",
+    ]
+
+
 def main() -> int:
     required = ("BASE_SHA", "HEAD_SHA", "RUNNER_TEMP")
     if any(not os.environ.get(name) for name in required):
@@ -345,20 +364,7 @@ def main() -> int:
                 ),
                 (
                     "TruffleHog",
-                    [
-                        str(trufflehog_bin),
-                        "git",
-                        "file://.",
-                        "--since-commit",
-                        merge_base,
-                        "--branch",
-                        head_sha,
-                        "--json",
-                        "--no-verification",
-                        "--results=verified,unverified,unknown",
-                        "--fail",
-                        "--fail-on-scan-errors",
-                    ],
+                    trufflehog_command(trufflehog_bin, merge_base, head_sha),
                     trufflehog_output,
                     parse_trufflehog_report,
                 ),
