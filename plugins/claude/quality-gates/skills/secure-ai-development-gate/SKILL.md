@@ -191,7 +191,41 @@ For repository or file-level exposure, run:
 scripts/scan-secrets.sh <target>
 ```
 
-before exposing the relevant content to AI when practical.
+before exposing the relevant content to AI when practical. What it scans:
+
+- The target's current files, including uncommitted ones and directories
+  outside any repository: `gitleaks dir` (`gitleaks detect --no-git` before
+  gitleaks 8.19), or `trufflehog filesystem`.
+- The git history as well, when the target is the root of a repository or
+  worktree that has commits, because an AI given the repository can read
+  deleted secrets with `git log -p`: `gitleaks git` (`gitleaks detect` before
+  8.19), or `trufflehog git`. A subdirectory or single file is scanned
+  without history. If `.git` exists but git cannot read it, the result is
+  exit `3`. The fallback pattern scan never reads history.
+
+trufflehog runs with `--no-verification`, so candidate secrets are not sent to
+their providers to be verified.
+
+Minimum scanner versions: gitleaks 8.18.1 (the first with
+`--ignore-gitleaks-allow`; 8.18.x uses the `detect` forms above) and
+trufflehog 3.97.5 (the first with `--no-ignore-tag`). The script checks each
+scanner's `--help` for that flag first. An older scanner does not run: the
+script prints the version it needs and gives exit `3`, never a pass.
+
+The scanned content cannot hide its own findings:
+
+- gitleaks uses its built-in rules, not the target's `.gitleaks.toml`, unless
+  you set `GITLEAKS_CONFIG` or `GITLEAKS_CONFIG_TOML` yourself.
+- `gitleaks:allow` and `trufflehog:ignore` comments are ignored
+  (`--ignore-gitleaks-allow`, `--no-ignore-tag`).
+- A `.gitleaksignore` in the directory you run the script from is not used.
+- gitleaks always applies a `.gitleaksignore` in the target root, and no flag
+  turns that off, so when one is present the result is exit `2`
+  (NEEDS_REVIEW): check what it hides before exposing the content.
+
+A repository that silences known false positives with these mechanisms, as
+this repository's CI policy allows, therefore gets findings from this script
+that CI does not report.
 
 Before committing staged changes, run:
 

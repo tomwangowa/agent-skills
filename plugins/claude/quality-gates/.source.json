@@ -51,7 +51,7 @@
       "secure-ai-development-gate",
       "review-convergence-gate"
     ],
-    "version": "0.2.2"
+    "version": "0.2.3"
   },
   "resources": {
     "code-review-claude/README.md": "19d494b39a88125fd20683f7413d9d28d7ad3d907190d1dcb9e06249428ceb7f",
@@ -70,9 +70,9 @@
     "review-convergence-gate/SKILL.md": "8fc81000517431c516efdf2012c99637181ff37e205c25a7a97c2bb889086805",
     "runtime/agent_skills_runtime/__init__.py": "8f2d6d55ca37334c64a3e9f7e64ecf0bd7aa791a485cda6c90f8d8272d44d6fd",
     "runtime/agent_skills_runtime/policy.py": "608b32a8e7992a9d6b944df5a688214f63c9eb1c3e94339d945c8e74dc6b7d81",
-    "secure-ai-development-gate/SKILL.md": "4d3360a99c1b835065631fa1c6957012109c99b85e2c045521706db62f0b4728",
+    "secure-ai-development-gate/SKILL.md": "1122ad5d660d6208de6a24f242ec7e6db90f288919152bbec73b0d0b8474aa16",
     "secure-ai-development-gate/references/secret-patterns.md": "7239e6fb6d1eb4749f02c244bd86a9d8165b88bbaa7636e42b336214b8965558",
-    "secure-ai-development-gate/scripts/scan-secrets.sh": "cccd5db07209b3b70d991d5d97737527d4a57fc382f2b507b23fc03f404d87fe",
+    "secure-ai-development-gate/scripts/scan-secrets.sh": "a11bdfca7aadfb1b858e613993971bb729fb7b27b4586bb975a355992b641504",
     "secure-ai-development-gate/scripts/scan-staged-secrets.sh": "4ef69945474f92fde2d3e16d8d42dccc912b0cb6d596379ccc0d73417ec11d3a"
   }
 }
