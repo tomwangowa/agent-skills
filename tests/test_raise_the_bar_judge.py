@@ -764,6 +764,9 @@ class PreviewSend(Base):
         self.assertEqual(self.judge.DEFAULT_SCANNER, bundled.resolve())
         self.assertEqual(bundled.read_bytes(),
                          (ROOT / 'secure-ai-development-gate/scripts/scan-secrets.sh').read_bytes())
+        rules = JUDGE.parent / 'gitleaks-rules.toml'
+        self.assertEqual(rules.read_bytes(),
+                         (ROOT / 'secure-ai-development-gate/scripts/gitleaks-rules.toml').read_bytes())
 
     def test_default_preview_runs_bundled_scanner(self):
         # Real bundled copy; no gitleaks/trufflehog on this PATH, so it falls back.

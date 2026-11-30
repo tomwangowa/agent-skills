@@ -2,15 +2,15 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "68e2b5aca4d10e4a1aaa6c27cfaf8c27cdd28e9ce330ff24e5a7695b01c1dc30"
+      "sha256": "d010d93cb15f4a439ea7eab2644f2cf2232bad1d5c9332790b89d4648376220d"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "08198d58a42a33a44618b648373f36a677ac0f9d9d9833c939b91db58c2eb627"
+      "sha256": "d5eaca7b5f5b7e2458c2a3cae3017419ef1dd6c2e4e5598b05fa86eccdedd75b"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "054f55bd78a98026c0c42c2a7d34f4471ce19ac2f37d29b46cd8f5c21d782f5f"
+      "sha256": "5b0d5f4032a937a40b50d17ba630666eac85e517aebbd4208fa587b176a35e93"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -116,13 +116,17 @@
       "mode": 420,
       "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
     },
+    "skills/raise-the-bar/scripts/gitleaks-rules.toml": {
+      "mode": 420,
+      "sha256": "3e438f0293dc1f652021d960d31a7ff4d97f738f1cc1f500fa463e925efd67cf"
+    },
     "skills/raise-the-bar/scripts/judge.py": {
       "mode": 420,
-      "sha256": "cb546197defa851d256da8ae5f8899175d6604cd9833ce3679f342eb330e2610"
+      "sha256": "99291042c84dd2929b3b9cd77b99e24dae3ffc0c88b9e9561aaf4ee3ba59de27"
     },
     "skills/raise-the-bar/scripts/scan-secrets.sh": {
       "mode": 493,
-      "sha256": "a11bdfca7aadfb1b858e613993971bb729fb7b27b4586bb975a355992b641504"
+      "sha256": "19c308f9e2de99bbc4c1850c11eac632a3eb9f12191ee2bd6f8b320783577e14"
     },
     "skills/research-cross-validator/SKILL.md": {
       "mode": 420,

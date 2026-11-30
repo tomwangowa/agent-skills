@@ -8,3 +8,16 @@
 # in plugins/*/technical-decisions/.source.json.
 9023bd8ee0832ee99fe9cb3aaf8e71fdb0279ac8:plugins/claude/technical-decisions/.source.json:generic-api-key:115
 9023bd8ee0832ee99fe9cb3aaf8e71fdb0279ac8:plugins/codex/technical-decisions/.source.json:generic-api-key:115
+# Same false positive for the changed scan-secrets.sh hashes in commit fe412dd.
+fe412dda683ec53d599a3ec20bd23c72872acd1e:plugins/claude/quality-gates/.source.json:generic-api-key:77
+fe412dda683ec53d599a3ec20bd23c72872acd1e:plugins/claude/technical-decisions/.source.json:generic-api-key:117
+fe412dda683ec53d599a3ec20bd23c72872acd1e:plugins/codex/quality-gates/.source.json:generic-api-key:77
+fe412dda683ec53d599a3ec20bd23c72872acd1e:plugins/codex/technical-decisions/.source.json:generic-api-key:117
+# The bundled gitleaks-rules.toml holds the aws-amazon-bedrock-api-key-short-lived
+# rule, whose regex is a literal string that matches itself.
+fe412dda683ec53d599a3ec20bd23c72872acd1e:secure-ai-development-gate/scripts/gitleaks-rules.toml:aws-amazon-bedrock-api-key-short-lived:285
+fe412dda683ec53d599a3ec20bd23c72872acd1e:raise-the-bar/scripts/gitleaks-rules.toml:aws-amazon-bedrock-api-key-short-lived:285
+fe412dda683ec53d599a3ec20bd23c72872acd1e:plugins/claude/quality-gates/skills/secure-ai-development-gate/scripts/gitleaks-rules.toml:aws-amazon-bedrock-api-key-short-lived:285
+fe412dda683ec53d599a3ec20bd23c72872acd1e:plugins/codex/quality-gates/skills/secure-ai-development-gate/scripts/gitleaks-rules.toml:aws-amazon-bedrock-api-key-short-lived:285
+fe412dda683ec53d599a3ec20bd23c72872acd1e:plugins/claude/technical-decisions/skills/raise-the-bar/scripts/gitleaks-rules.toml:aws-amazon-bedrock-api-key-short-lived:285
+fe412dda683ec53d599a3ec20bd23c72872acd1e:plugins/codex/technical-decisions/skills/raise-the-bar/scripts/gitleaks-rules.toml:aws-amazon-bedrock-api-key-short-lived:285

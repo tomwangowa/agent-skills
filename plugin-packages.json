@@ -4,7 +4,7 @@
     {
       "name": "quality-gates",
       "display_name": "Towa: Quality Gates",
-      "version": "0.2.3",
+      "version": "0.2.4",
       "skills": [
         "code-review-claude",
         "code-review-codex",
@@ -24,6 +24,7 @@
         "pr-review-assistant/README.md",
         "pr-review-assistant/scripts/review_pr.sh",
         "secure-ai-development-gate/references/secret-patterns.md",
+        "secure-ai-development-gate/scripts/gitleaks-rules.toml",
         "secure-ai-development-gate/scripts/scan-secrets.sh",
         "secure-ai-development-gate/scripts/scan-staged-secrets.sh",
         "runtime/agent_skills_runtime/__init__.py",
@@ -56,7 +57,7 @@
     {
       "name": "technical-decisions",
       "display_name": "Towa: Technical Decisions",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "skills": [
         "brainstorming",
         "assumption-extractor",
@@ -93,6 +94,7 @@
         "deep-reading/references/progressive-reading.md",
         "deep-reading/references/synthesis.md",
         "raise-the-bar/agents/openai.yaml",
+        "raise-the-bar/scripts/gitleaks-rules.toml",
         "raise-the-bar/scripts/judge.py",
         "raise-the-bar/scripts/scan-secrets.sh",
         "tech-research-pipeline/agents/openai.yaml",

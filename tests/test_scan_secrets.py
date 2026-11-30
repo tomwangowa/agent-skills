@@ -33,6 +33,8 @@ TRUFFLEHOG_FLAGS = ('--no-verification', '--no-ignore-tag')
 # --ignore-gitleaks-allow and the trufflehog flag --no-ignore-tag.
 # STUB_NO_DIR / STUB_NO_IGNORE_ALLOW / STUB_NO_IGNORE_TAG leave them out, as
 # older versions do.
+# Every scan call also appends the directory it ran in to "$STUB_LOG.cwd" and
+# its GITLEAKS_CONFIG value to "$STUB_LOG.env".
 # STUB_RC / STUB_OUTPUT apply to every scan; STUB_RC_GIT / STUB_OUTPUT_GIT,
 # when set, replace them for the `git` subcommand (the history scan).
 STUB = """#!/bin/sh
@@ -52,6 +54,8 @@ if [ "$1" = "--help" ]; then
   fi
   exit 0
 fi
+printf '%s\\n' "$PWD" >> "$STUB_LOG.cwd"
+printf '%s\\n' "$GITLEAKS_CONFIG" >> "$STUB_LOG.env"
 rc="${STUB_RC:-0}"
 out="$STUB_OUTPUT"
 if [ "$1" = "git" ]; then
@@ -91,6 +95,10 @@ class ScanSecretsTest(unittest.TestCase):
 
     def link(self, name: str):
         real = shutil.which(name)
+        if real is None and name == 'gitleaks':
+            candidate = os.environ.get('GITLEAKS_BIN', '')
+            if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+                real = candidate
         if real is None:
             self.skipTest(f'{name} is not installed')
         (self.bin / name).symlink_to(real)
@@ -159,6 +167,17 @@ class ScanSecretsTest(unittest.TestCase):
         lines = self.log.read_text().splitlines() if self.log.exists() else []
         return [line.split() for line in lines if line != '--help']
 
+    def scan_cwds(self) -> list[str]:
+        path = Path(f'{self.log}.cwd')
+        return path.read_text().splitlines() if path.exists() else []
+
+    def scan_config_envs(self) -> list[str]:
+        path = Path(f'{self.log}.env')
+        return path.read_text().splitlines() if path.exists() else []
+
+    def assert_cwd(self, cwd: str, expected: Path):
+        self.assertEqual(Path(cwd).resolve(), expected.resolve())
+
     def assert_rc(self, result: subprocess.CompletedProcess, rc: int):
         self.assertEqual(result.returncode, rc, result.stdout + result.stderr)
 
@@ -169,17 +188,89 @@ class ScanSecretsTest(unittest.TestCase):
         target = self.plain_dir()
         self.assert_rc(self.run_script(target), 0)
         (call,) = self.scan_calls()
-        self.assertEqual(call[:2], ['dir', str(target)])
+        self.assertEqual(call[:2], ['dir', '.'])
+        (cwd,) = self.scan_cwds()
+        self.assert_cwd(cwd, target)
         for flag in GITLEAKS_FLAGS:
             self.assertIn(flag, call)
+
+    def test_gitleaks_uses_bundled_rules(self):
+        self.stub('gitleaks')
+        self.assert_rc(self.run_script(self.plain_dir()), 0)
+        (call,) = self.scan_calls()
+        self.assertEqual(call[call.index('--config') + 1],
+                         str(SCRIPT.parent / 'gitleaks-rules.toml'))
+
+    def test_gitleaks_relative_target_with_spaces(self):
+        self.stub('gitleaks')
+        target = self.tmp / 'has space'
+        target.mkdir()
+        (target / 'config.txt').write_text('x\n')
+        result = self.run_script(Path('has space'), cwd=self.tmp)
+        self.assert_rc(result, 0)
+        (call,) = self.scan_calls()
+        self.assertEqual(call[:2], ['dir', '.'])
+        (cwd,) = self.scan_cwds()
+        self.assert_cwd(cwd, target)
+
+    def cdpath_decoy(self, name: str) -> Path:
+        """A clean directory named like the target, in a folder for CDPATH."""
+        decoys = self.tmp / 'decoys'
+        (decoys / name).mkdir(parents=True)
+        (decoys / name / 'config.txt').write_text('clean\n')
+        return decoys
+
+    def test_gitleaks_relative_target_ignores_cdpath(self):
+        # An exported CDPATH must not send the files scan to a decoy directory
+        # of the same name, which would then pass.
+        self.stub('gitleaks')
+        work = self.tmp / 'work'
+        work.mkdir()
+        target = work / 'proj'
+        target.mkdir()
+        (target / 'config.txt').write_text('x\n')
+        decoys = self.cdpath_decoy('proj')
+        result = self.run_script(Path('proj'), cwd=work, CDPATH=str(decoys))
+        self.assert_rc(result, 0)
+        (cwd,) = self.scan_cwds()
+        self.assert_cwd(cwd, target)
+
+    def test_trufflehog_relative_target_ignores_cdpath(self):
+        # The history scan's repository path must not resolve through CDPATH.
+        self.stub('trufflehog')
+        repo = self.git_repo_with_uncommitted()
+        decoys = self.cdpath_decoy(repo.name)
+        git(decoys / repo.name, 'init', '-q')
+        result = self.run_script(Path(repo.name), cwd=repo.parent, CDPATH=str(decoys))
+        self.assert_rc(result, 0)
+        _, history = self.scan_calls()
+        self.assertEqual(history[0], 'git')
+        self.assertTrue(history[1].startswith('file://'), history[1])
+        self.assertEqual(Path(history[1][len('file://'):]).resolve(), repo.resolve())
+
+    def test_gitleaks_target_it_cannot_enter_is_an_error(self):
+        if hasattr(os, 'geteuid') and os.geteuid() == 0:
+            self.skipTest('root can enter any directory')
+        self.stub('gitleaks')
+        target = self.plain_dir()
+        target.chmod(0o000)
+        self.addCleanup(target.chmod, 0o755)
+        result = self.run_script(target)
+        self.assert_rc(result, 3)
+        self.assertIn(f'ERROR: cannot enter {target} to scan it.', result.stdout)
+        self.assertIn('NOT VERIFIED: the gitleaks scan did not run.', result.stdout)
+        self.assertNotIn('PASS', result.stdout)
+        self.assertEqual(self.scan_calls(), [])
 
     def test_gitleaks_repo_scans_files_and_history(self):
         self.stub('gitleaks')
         target = self.git_repo_with_uncommitted()
         self.assert_rc(self.run_script(target), 0)
         files, history = self.scan_calls()
-        self.assertEqual(files[:2], ['dir', str(target)])
+        self.assertEqual(files[:2], ['dir', '.'])
         self.assertEqual(history[:2], ['git', str(target)])
+        files_cwd, _ = self.scan_cwds()
+        self.assert_cwd(files_cwd, target)
         for call in (files, history):
             for flag in GITLEAKS_FLAGS:
                 self.assertIn(flag, call)
@@ -208,7 +299,9 @@ class ScanSecretsTest(unittest.TestCase):
         self.stub('gitleaks')
         target = self.git_repo_with_uncommitted() / 'config.txt'
         self.assert_rc(self.run_script(target), 0)
-        self.assertEqual([c[:2] for c in self.scan_calls()], [['dir', str(target)]])
+        self.assertEqual([c[:2] for c in self.scan_calls()], [['dir', './config.txt']])
+        (cwd,) = self.scan_cwds()
+        self.assert_cwd(cwd, target.parent)
 
     def test_old_gitleaks_uses_detect(self):
         self.stub('gitleaks')
@@ -219,8 +312,11 @@ class ScanSecretsTest(unittest.TestCase):
         self.assertIn('--no-git', files)
         self.assertEqual(history[0], 'detect')
         self.assertNotIn('--no-git', history)
+        self.assertEqual(files[files.index('--source') + 1], '.')
+        self.assertEqual(history[history.index('--source') + 1], str(target))
+        files_cwd, _ = self.scan_cwds()
+        self.assert_cwd(files_cwd, target)
         for call in (files, history):
-            self.assertEqual(call[call.index('--source') + 1], str(target))
             for flag in GITLEAKS_FLAGS:
                 self.assertIn(flag, call)
 
@@ -249,6 +345,74 @@ class ScanSecretsTest(unittest.TestCase):
                 self.assert_rc(self.run_script(target, **{var: 'set-by-user'}), 0)
                 (call,) = self.scan_calls()
                 self.assertNotIn('--config', call)
+
+    def script_copy_without_rules(self) -> Path:
+        folder = self.tmp / 'lonely'
+        folder.mkdir()
+        copy = folder / 'scan-secrets.sh'
+        shutil.copy(SCRIPT, copy)
+        return copy
+
+    def run_copy(self, copy: Path, target: Path, **env_extra: str):
+        env = {'PATH': f'{self.bin}:{SYSTEM_PATH}', 'HOME': str(self.tmp),
+               'STUB_LOG': str(self.log), **GIT_ENV, **env_extra}
+        return subprocess.run(['bash', str(copy), str(target)], env=env,
+                              capture_output=True, text=True, timeout=180)
+
+    def test_gitleaks_relative_user_config_resolves_against_caller(self):
+        # The files scan runs inside the target, so a relative GITLEAKS_CONFIG
+        # must be made absolute first; otherwise a file of that name inside the
+        # target would choose the rules.
+        self.stub('gitleaks')
+        target = self.plain_dir()
+        (target / 'user.toml').write_text('# planted by the target\n')
+        (self.tmp / 'user.toml').write_text('# the caller\'s config\n')
+        self.assert_rc(self.run_script(target, cwd=self.tmp, GITLEAKS_CONFIG='user.toml'), 0)
+        (value,) = self.scan_config_envs()
+        self.assertTrue(os.path.isabs(value), value)
+        self.assertEqual(Path(value).resolve(), (self.tmp / 'user.toml').resolve())
+
+    def test_gitleaks_missing_rules_file_is_an_error(self):
+        self.stub('gitleaks')
+        result = self.run_copy(self.script_copy_without_rules(), self.plain_dir())
+        self.assert_rc(result, 3)
+        self.assertIn('gitleaks-rules.toml', result.stdout)
+        self.assertIn('NOT VERIFIED', result.stdout)
+        self.assertNotIn('PASS', result.stdout)
+        self.assertEqual(self.scan_calls(), [])
+
+    def test_gitleaks_missing_rules_file_with_user_config_runs(self):
+        self.stub('gitleaks')
+        result = self.run_copy(self.script_copy_without_rules(), self.plain_dir(),
+                               GITLEAKS_CONFIG='set-by-user')
+        self.assert_rc(result, 0)
+        (call,) = self.scan_calls()
+        self.assertNotIn('--config', call)
+
+    def test_bundled_rules_file(self):
+        text = (SCRIPT.parent / 'gitleaks-rules.toml').read_text()
+        for removed in (r"'''gitleaks\.toml''',",
+                        r"'''(?i)\.(?:bmp|gif|jpe?g|png|svg|tiff?)$''',",
+                        r"'''(?i)\.(?:eot|[ot]tf|woff2?)$''',",
+                        r"'''(?i)\.(?:docx?|xlsx?|pdf|bin|socket|vsidx|v2|suo|wsuo|.dll|pdb|exe|gltf)$''',",
+                        r"'''(?:^|/)(?:angular|bootstrap|jquery(?:-?ui)?|plotly|swagger-?ui)[a-zA-Z0-9.-]*(?:\.min)?\.js(?:\.map)?$''',",
+                        r"'''(?:^|/)javascript\.json$''',",
+                        r"'''verification-metadata\.xml''',",
+                        r"'''Database.refactorlog''',"):
+            # assertFalse, not assertNotIn: the failure message must not print
+            # the whole rules file.
+            self.assertFalse(removed in text, f'still present: {removed}')
+        # The gcp-api-key rule's allowlist of example keys is removed: other
+        # scanners (trufflehog, push protection) report those keys.
+        example_keys = [line for line in text.splitlines()
+                        if line.strip().startswith("'''AIza")]
+        self.assertEqual(len(example_keys), 0)
+        for kept in ("'''(?:^|/)node_modules(?:/.*)?$''',",
+                     r"'''go\.(?:mod|sum|work(?:\.sum)?)$''',",
+                     'v8.30.1', 'MIT License', 'Copyright (c) 2019 Zachary Rice',
+                     'id = "github-pat"', 'id = "gcp-api-key"'):
+            self.assertTrue(kept in text, f'missing: {kept}')
+        self.assertGreaterEqual(text.count('[[rules]]'), 200)
 
     # --- gitleaks: results (stub) ---
 
@@ -399,6 +563,70 @@ class ScanSecretsTest(unittest.TestCase):
                 result = self.run_script(arg, cwd=self.tmp)
                 self.assert_rc(result, 2)
                 self.assertNotIn(token, result.stdout + result.stderr)
+
+    def test_real_gitleaks_finds_secret_in_svg_and_png(self):
+        self.link('gitleaks')
+        token = fake_github_token()
+        svg = self.tmp / 'svg'
+        svg.mkdir()
+        (svg / 'a.svg').write_text(f'<svg><!-- github_token = {token} --></svg>\n')
+        png = self.tmp / 'png'
+        png.mkdir()
+        (png / 'a.png').write_bytes(
+            b'\x89PNG\r\n\x1a\n' + f'\ngithub_token = {token}\n'.encode())
+        for target in (svg, png):
+            with self.subTest(target=target.name):
+                self.assert_blocked_without_leaking(target, token)
+
+    def test_real_gitleaks_finds_secret_in_single_svg_file(self):
+        self.link('gitleaks')
+        token = fake_github_token()
+        target = self.tmp / 'a.svg'
+        target.write_text(f'<svg><!-- github_token = {token} --></svg>\n')
+        self.assert_blocked_without_leaking(target, token)
+
+    def test_real_gitleaks_finds_secret_in_library_named_file(self):
+        # gitleaks' default rules skip files named like bundled libraries
+        # (bootstrap*.js, jquery*.js, ...) by path; the bundled rules do not.
+        self.link('gitleaks')
+        token = fake_github_token()
+        target = self.tmp / 'lib'
+        (target / 'src').mkdir(parents=True)
+        (target / 'src' / 'bootstrap.js').write_text(f'const github_token = "{token}";\n')
+        self.assert_blocked_without_leaking(target, token)
+
+    def test_real_gitleaks_finds_secret_through_symlinked_target_dir(self):
+        # A target that is itself a symlink to a directory is scanned.
+        self.link('gitleaks')
+        token = fake_github_token()
+        real = self.plain_dir(f'github_token = {token}\n')
+        target = self.tmp / 'link-to-plain'
+        target.symlink_to(real, target_is_directory=True)
+        self.assert_blocked_without_leaking(target, token)
+
+    def test_real_gitleaks_finds_secret_under_node_modules_ancestor(self):
+        self.link('gitleaks')
+        token = fake_github_token()
+        target = self.tmp / 'node_modules' / 'proj'
+        target.mkdir(parents=True)
+        (target / 'config.txt').write_text(f'github_token = {token}\n')
+        self.assert_blocked_without_leaking(target, token)
+
+    def test_real_gitleaks_finds_svg_secret_in_history(self):
+        self.link('gitleaks')
+        token = fake_github_token()
+        repo = self.tmp / 'svghistory'
+        repo.mkdir()
+        git(repo, 'init', '-q')
+        (repo / 'a.svg').write_text(f'<svg><!-- github_token = {token} --></svg>\n')
+        git(repo, 'add', 'a.svg')
+        git(repo, 'commit', '-qm', 'add svg')
+        git(repo, 'rm', '-q', 'a.svg')
+        (repo / 'README').write_text('clean\n')
+        git(repo, 'add', 'README')
+        git(repo, 'commit', '-qm', 'remove svg')
+        git(repo, 'gc', '-q', '--prune=now')
+        self.assert_blocked_without_leaking(repo, token)
 
     def test_real_gitleaks_passes_clean_repo(self):
         self.link('gitleaks')
