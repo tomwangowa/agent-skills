@@ -1,6 +1,6 @@
 # technical-decisions
 
-Version 0.2.2; claude CLI.
+Version 0.2.3; claude CLI.
 
 Included skills:
 

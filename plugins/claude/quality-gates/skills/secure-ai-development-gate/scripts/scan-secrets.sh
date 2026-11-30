@@ -16,9 +16,96 @@ if [[ ! -e "$TARGET" ]]; then
   exit "$EXIT_ERROR"
 fi
 
+# The scanners do not follow a target that is a symlink: gitleaks skips a
+# symlinked file and trufflehog skips a symlinked file or directory, and both
+# then report PASS. The target is therefore replaced by its real path before
+# anything reads it. A directory is always canonicalized, because `link/` with
+# a trailing slash is not `-L` yet still names a symlink. For a file, the chain
+# of links on the last component is followed with plain `readlink` (macOS has
+# neither `readlink -f` nor `realpath` by default); a relative link value is
+# read against the directory the link sits in, and `..` is left for the kernel
+# and `cd -P` to resolve physically. Symlinks inside a directory target are
+# still not followed. Dangling links and loops already failed the `-e` check,
+# so the hop cap only guards against links changed between that check and
+# this loop.
+SYMLINK_HOP_LIMIT=40
+cannot_resolve() {
+  echo "ERROR: $1"
+  echo "NOT VERIFIED: the secret scan did not run."
+  exit "$EXIT_ERROR"
+}
+# Prints the physical path of a directory. A relative name gets "./" first:
+# `cd -- -` would enter $OLDPWD instead of a directory named "-".
+physical_dir() {
+  local dir="$1"
+  case "$dir" in
+    /*) ;;
+    *) dir="./$dir" ;;
+  esac
+  cd -P -- "$dir" && pwd -P
+}
+if [[ -d "$TARGET" ]]; then
+  if ! RESOLVED="$(physical_dir "$TARGET")"; then
+    cannot_resolve "cannot enter $TARGET to scan it."
+  fi
+else
+  resolve_path="$TARGET"
+  hops=0
+  while [[ -L "$resolve_path" ]]; do
+    if [[ "$hops" -ge "$SYMLINK_HOP_LIMIT" ]]; then
+      cannot_resolve "more than $SYMLINK_HOP_LIMIT symlinks to follow from $TARGET."
+    fi
+    hops=$((hops + 1))
+    if ! link_value="$(readlink -- "$resolve_path")"; then
+      cannot_resolve "cannot read the symlink $resolve_path."
+    fi
+    case "$link_value" in
+      /*) resolve_path="$link_value" ;;
+      *) resolve_path="$(dirname -- "$resolve_path")/$link_value" ;;
+    esac
+  done
+  if ! resolve_dir="$(physical_dir "$(dirname -- "$resolve_path")")"; then
+    cannot_resolve "cannot enter the directory of $TARGET to scan it."
+  fi
+  if [[ "$resolve_dir" == "/" ]]; then
+    RESOLVED="/$(basename -- "$resolve_path")"
+  else
+    RESOLVED="$resolve_dir/$(basename -- "$resolve_path")"
+  fi
+fi
+# Every $(...) above drops trailing newlines, so a name that ends in a newline
+# (`link -> $'real\n'`, or a plain file `$'secret.txt\n'`) resolves to another
+# path: a clean decoy, or a path that does not exist, on which gitleaks and
+# trufflehog both report PASS. The decoy can also be a symlink to the real
+# entry (`d -> $'d\n'`): it has the same inode, so `-ef` (which follows links)
+# alone passes, yet trufflehog does not follow a symlinked target. The scan
+# therefore fails closed unless the resolved path both names the same file as
+# the argument and does not itself end in a symlink. A correct RESOLVED never
+# ends in one: `pwd -P` is physical and the readlink loop stops at a non-link,
+# in both the directory and the file branch. When both conditions hold, the
+# last component of RESOLVED is the real entry, so no component that a later
+# $(...) yields ends in a newline: the dirname / basename of a file target in
+# run_gitleaks and the `cd ... && pwd` of the history scan in run_trufflehog
+# are exact too. Do not change those captures, or this check, in isolation.
+if [[ ! -e "$RESOLVED" || -L "$RESOLVED" || ! "$RESOLVED" -ef "$TARGET" ]]; then
+  cannot_resolve "cannot resolve $TARGET to the path the scanners will read (does a name end in a newline?)."
+fi
+
 echo "== Secure AI Development Gate =="
 echo "Secret scan target: $TARGET"
+# The resolved path is shown only when the argument itself names a symlink
+# (trailing slashes stripped, a bare / kept). A path such as `.`, or one that
+# changes only because an ancestor is a symlink (macOS /var, /tmp), is still
+# resolved but adds no line.
+link_arg="$TARGET"
+while [[ "$link_arg" == */ && "$link_arg" != "/" ]]; do
+  link_arg="${link_arg%/}"
+done
+if [[ -L "$link_arg" ]]; then
+  echo "Resolved target: $RESOLVED"
+fi
 echo
+TARGET="$RESOLVED"
 
 # Work files (scanner reports and an empty folder for gitleaks) live in one
 # folder that is removed on exit.
@@ -200,6 +287,8 @@ run_gitleaks() {
     scan_path="./$(basename -- "$TARGET")"
   fi
   # pushd, not a subshell: gitleaks_scan records its result in FOUND / FAILED.
+  # The target was already entered once while it was resolved, so this guard
+  # is defence in depth against a directory changed since then.
   if ! pushd -- "$scan_dir" >/dev/null; then
     echo "ERROR: cannot enter $scan_dir to scan it."
     echo "NOT VERIFIED: the gitleaks scan did not run."
@@ -321,12 +410,29 @@ run_fallback_scan() {
     return "$EXIT_ERROR"
   fi
 
+  # A directory target is scanned from inside, as ".": the --exclude-dir and
+  # --glob entries below also match the directory named on the command line,
+  # so a target whose real name is build, vendor, dist, node_modules or .git
+  # would otherwise be skipped whole and pass. A file target is scanned as is.
+  local scan_path="$TARGET" entered=0
+  if [[ -d "$TARGET" ]]; then
+    if ! pushd -- "$TARGET" >/dev/null; then
+      echo "ERROR: cannot enter $TARGET to scan it."
+      echo "NOT VERIFIED: the fallback scan did not run."
+      rm -f "$findings"
+      return "$EXIT_ERROR"
+    fi
+    entered=1
+    scan_path="."
+  fi
+
 PATTERN='(-----BEGIN[[:space:]]+(RSA|EC|OPENSSH|DSA|PGP)[[:space:]]+PRIVATE[[:space:]]+KEY-----|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[0-9A-Za-z]{20,}|github_pat_[0-9A-Za-z_]{20,}|xox[baprs]-[0-9A-Za-z-]{10,}|sk-[0-9A-Za-z_-]{20,}|Bearer[[:space:]]+[0-9A-Za-z._~+/-]{20,}|(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret)[[:space:]]*[:=][[:space:]]*["'\'']?[0-9A-Za-z._~+/@$%^&*(){}:;,-]{8,})'
 
   if [[ "$grep_cmd" == "rg" ]]; then
     set +e
     rg \
       --hidden \
+      --with-filename \
       --line-number \
       --no-heading \
       --glob '!.git/**' \
@@ -336,10 +442,13 @@ PATTERN='(-----BEGIN[[:space:]]+(RSA|EC|OPENSSH|DSA|PGP)[[:space:]]+PRIVATE[[:sp
       --glob '!build/**' \
       --glob '!*.lock' \
       -e "$PATTERN" \
-      "$TARGET" \
+      "$scan_path" \
       >"$findings"
     local rc=$?
     set -e
+    if [[ "$entered" -eq 1 ]]; then
+      popd >/dev/null
+    fi
 
     if [[ "$rc" -gt 1 ]]; then
       echo "ERROR: fallback scan failed."
@@ -350,16 +459,20 @@ PATTERN='(-----BEGIN[[:space:]]+(RSA|EC|OPENSSH|DSA|PGP)[[:space:]]+PRIVATE[[:sp
     set +e
     grep \
       -RInE \
+      -H \
       --exclude-dir=.git \
       --exclude-dir=node_modules \
       --exclude-dir=vendor \
       --exclude-dir=dist \
       --exclude-dir=build \
       "$PATTERN" \
-      "$TARGET" \
+      "$scan_path" \
       >"$findings"
     local rc=$?
     set -e
+    if [[ "$entered" -eq 1 ]]; then
+      popd >/dev/null
+    fi
 
     if [[ "$rc" -gt 1 ]]; then
       echo "ERROR: fallback scan failed."
@@ -368,6 +481,10 @@ PATTERN='(-----BEGIN[[:space:]]+(RSA|EC|OPENSSH|DSA|PGP)[[:space:]]+PRIVATE[[:sp
     fi
   fi
 
+  # Each finding line is PATH:LINE:CONTENT, and only the first two fields are
+  # printed. rg and GNU grep leave PATH out when given a single file, which
+  # would make CONTENT the second field and print the secret, so the file
+  # name is forced on (rg --with-filename, grep -H).
   if [[ -s "$findings" ]]; then
     echo "NEEDS_REVIEW: credential-like patterns detected."
     echo

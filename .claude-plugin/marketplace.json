@@ -22,14 +22,14 @@
       "displayName": "Towa: Quality Gates",
       "name": "quality-gates",
       "source": "./plugins/claude/quality-gates",
-      "version": "0.2.4"
+      "version": "0.2.5"
     },
     {
       "description": "technical-decisions skills",
       "displayName": "Towa: Technical Decisions",
       "name": "technical-decisions",
       "source": "./plugins/claude/technical-decisions",
-      "version": "0.2.2"
+      "version": "0.2.3"
     },
     {
       "description": "repo-workflow skills",

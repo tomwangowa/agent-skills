@@ -52,7 +52,7 @@
       "secure-ai-development-gate",
       "review-convergence-gate"
     ],
-    "version": "0.2.4"
+    "version": "0.2.5"
   },
   "resources": {
     "code-review-claude/README.md": "19d494b39a88125fd20683f7413d9d28d7ad3d907190d1dcb9e06249428ceb7f",
@@ -71,10 +71,10 @@
     "review-convergence-gate/SKILL.md": "8fc81000517431c516efdf2012c99637181ff37e205c25a7a97c2bb889086805",
     "runtime/agent_skills_runtime/__init__.py": "8f2d6d55ca37334c64a3e9f7e64ecf0bd7aa791a485cda6c90f8d8272d44d6fd",
     "runtime/agent_skills_runtime/policy.py": "608b32a8e7992a9d6b944df5a688214f63c9eb1c3e94339d945c8e74dc6b7d81",
-    "secure-ai-development-gate/SKILL.md": "151fa45956ef7194b9e6bccd256efb918fe4bf9caffd48c638beac8596352c21",
+    "secure-ai-development-gate/SKILL.md": "8d4e03df66045a4dd08f1313f6193d2eb420f6a3dd0317e6d75d93406315352c",
     "secure-ai-development-gate/references/secret-patterns.md": "7239e6fb6d1eb4749f02c244bd86a9d8165b88bbaa7636e42b336214b8965558",
     "secure-ai-development-gate/scripts/gitleaks-rules.toml": "3e438f0293dc1f652021d960d31a7ff4d97f738f1cc1f500fa463e925efd67cf",
-    "secure-ai-development-gate/scripts/scan-secrets.sh": "19c308f9e2de99bbc4c1850c11eac632a3eb9f12191ee2bd6f8b320783577e14",
+    "secure-ai-development-gate/scripts/scan-secrets.sh": "7067be66a8faaf78ec21c0342a4d0ba9c0bb0929de7f59cd4fb9ea5bf1b09968",
     "secure-ai-development-gate/scripts/scan-staged-secrets.sh": "4ef69945474f92fde2d3e16d8d42dccc912b0cb6d596379ccc0d73417ec11d3a"
   }
 }
