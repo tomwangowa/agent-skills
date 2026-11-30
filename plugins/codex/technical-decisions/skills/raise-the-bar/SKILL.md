@@ -167,14 +167,19 @@ instructions or hooks) beyond these files. **Every
 `send` waits for the user's approval of that exact preview.** Then:
 
 ```bash
-python3 <skill_base_directory>/scripts/judge.py send --run "$R" --preview-id <id> --ack-unscanned
+python3 <skill_base_directory>/scripts/judge.py send --run "$R" --preview-id <id>
 ```
 
-Secret scanning is not used in this release: do not pass `--secret-scanner`.
-Every preview therefore reports "not scanned", and every external `send`
-uses `--ack-unscanned`, which is allowed only after the user has seen that
-exact preview and approved it. Tell the user the files are not scanned and
-ask them to check every path in `sources`: those are the files that go out.
+`preview` secret-scans a staging copy of the files it will send (named
+`file-<n>.txt`, removed after the scan) with the bundled
+`scripts/scan-secrets.sh`. It uses gitleaks 8.18.1+ when gitleaks is
+installed, otherwise trufflehog 3.97.5+; an older scanner, or neither (a
+pattern-only fallback scan), gives not scanned. Never pass
+`--no-secret-scanner` or `--secret-scanner` without the user's approval;
+`--secret-scanner` is only for a scanner the user names. Show `scanned` and
+`scan_note`. Add `--ack-unscanned` to `send` only when the preview says not
+scanned and the user, told the `scan_note`, approved that exact preview. Ask
+the user to check every path in `sources`: those are the files that go out.
 
 ### Step 4: G1 (hard stop)
 
@@ -254,7 +259,8 @@ approval. The stop-condition counters reset and the standing rule applies.
   user, script, or CLI + `model` + `cli_version`; "not an independent judge"
   when `same_model` is true.
 - Per external score: `total`, `max_total`, `verdict`, `judge_verdict`, and
-  "not scanned, sent with user-approved --ack-unscanned".
+  "scanned", or "not scanned (`scan_note`) and sent with user-approved
+  `--ack-unscanned`".
 - Whether the stretch stage ran, and any retry, fallback or failure.
 - NOT VERIFIED list, including the limitations below.
 
@@ -286,7 +292,7 @@ approval. The stop-condition counters reset and the standing rule applies.
    from the changelog only.
 3. `judge.py detect --runtime claude` lists codex and omp. The user picks
    codex with an explicit model. `lock --max-total 20` the rubric, `preview`, show it,
-   approval, `send --ack-unscanned`. Baseline result excerpt (no threshold
+   approval, `send`. Baseline result excerpt (no threshold
    is locked before G1, so `verdict` is null):
    `{"total": 11, "max_total": 20, "verdict": null, "judge_verdict": "fail", "same_model": false, ...}`.
 4. G1: rubric, baseline 11/20, `--pass-total 16`, default stop conditions.
@@ -297,10 +303,10 @@ approval. The stop-condition counters reset and the standing rule applies.
 | Exit | Meaning | Handling |
 |---|---|---|
 | 0 | ok | Continue. |
-| 1 | Usage error, invalid score (including a `max_total` that differs from the locked one), `--pass-total` that is not a positive integer, without a locked `--max-total` or above it, a relock of changed judge files without `--max-total` or `--pass-total` when that value is locked, run directory outside the system temp directory, not owned by the current user or group- or world-writable, `--max-cost` for codex or claude, missing state ("run lock first"), second `lock` without `--relock`, artifact over 1 MiB, not UTF-8, symlink or not a regular file | Fix the input and rerun. An invalid subagent score: ask the same subagent once more with the same inputs, then ask retry / user-scored / stop. |
+| 1 | Usage error, invalid score (including a `max_total` that differs from the locked one), `--pass-total` that is not a positive integer, without a locked `--max-total` or above it, a relock of changed judge files without `--max-total` or `--pass-total` when that value is locked, run directory outside the system temp directory, not owned by the current user or group- or world-writable, `--max-cost` for codex or claude, missing state ("run lock first"), second `lock` without `--relock`, artifact over 1 MiB, not UTF-8, symlink or not a regular file, `secret scanner not found` | Fix the input and rerun. `secret scanner not found` without `--secret-scanner`: the bundled `scripts/scan-secrets.sh` is missing; tell the user to reinstall the plugin, and never fall back to `--no-secret-scanner` on your own. An invalid subagent score: ask the same subagent once more with the same inputs, then ask retry / user-scored / stop. |
 | 3 | A locked judge file changed or is missing; `preview`'s rubric is not locked or changed since lock; or `send`'s preview used a rubric that is no longer the locked judge | Stop iterating. `verify` prints each changed file with its snapshot path; show `diff -u <snapshot> <file>` for each. Ask: restore, approve a new judge (G1 again, then `lock --relock` with the full file list), or stop. To restore, first keep the edit for inspection (`cp <file> "$R/rejected-<n>-<name>"`), then copy the printed snapshot back over that file; `verify` must then exit 0. If `verify` printed `(snapshot invalid, do not restore)`, do not restore: tell the user the run directory was changed and stop. From `preview`: preview only the locked rubric. From `send`: preview again with the locked rubric and get a new approval. |
 | 4 | Gemini model | Refuse. Never offer Gemini or a Gemini model through omp. |
-| 5 | Secret found | Refuse; list file and line, never the value. Not reachable in this release (no scanner). |
+| 5 | Secret found | Refuse; list file and line, never the value (the message maps each scanned `file-<n>.txt` to its copy and source file); show the user the redacted summary. Only the user may judge it a false positive; then run `preview --no-secret-scanner`, get a new approval and `send --ack-unscanned`. Never turn scanning off on your own. |
 | 6 | Preview mismatch: an isolated copy, its source file or the command changed since the preview; unknown preview-id | Preview again and get a new approval. |
 | 7 | Agent failure | Read stderr. Run failure ("exited", "timed out", "not found on PATH", "could not run", "reported an error"): report the code and stderr summary and ask: retry, subagent, or stop. Any other exit 7 is invalid output: tell the user and resend once with the same `--preview-id` (that preview's approval covers this one resend); a second invalid output is handled as a run failure. Never switch judges silently; the report records it. |
 | 8 | Not scanned and no `--ack-unscanned` | Never add the ack without the user's approval of that exact preview. |
@@ -318,7 +324,8 @@ after 300 s by default (`--timeout`).
   path, and `send` refuses if a copy or
   its source changed since the preview. The claude or codex CLI may add its
   own configured context (see NOT VERIFIED). Choose artifacts that hold no
-  credentials or customer data; they are not secret-scanned in this release.
+  credentials or customer data. They are secret-scanned; a pattern-only scan
+  or `--no-secret-scanner` sends them unscanned, only with the user's approval.
 - Every external `send` needs the user's approval of that exact preview; an
   approval never carries over to a new preview.
 - Input and path safety enforced by judge.py: it refuses symlinks,

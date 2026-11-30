@@ -56,7 +56,7 @@
     {
       "name": "technical-decisions",
       "display_name": "Towa: Technical Decisions",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "skills": [
         "brainstorming",
         "assumption-extractor",
@@ -94,6 +94,7 @@
         "deep-reading/references/synthesis.md",
         "raise-the-bar/agents/openai.yaml",
         "raise-the-bar/scripts/judge.py",
+        "raise-the-bar/scripts/scan-secrets.sh",
         "tech-research-pipeline/agents/openai.yaml",
         "role-orchestrator/agents/openai.yaml",
         "role-orchestrator/pm-agent-prompt.md",

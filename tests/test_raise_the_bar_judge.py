@@ -4,7 +4,9 @@ import importlib.util
 import json
 import os
 import re
+import secrets
 import shutil
+import string
 import subprocess
 import sys
 import tempfile
@@ -15,6 +17,16 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 JUDGE = ROOT / 'raise-the-bar/scripts/judge.py'
+
+
+def _find_gitleaks():
+    """gitleaks on PATH, else CI's pinned binary in GITLEAKS_BIN; None when neither is executable."""
+    path = shutil.which('gitleaks') or os.environ.get('GITLEAKS_BIN')
+    return path if path and os.path.isfile(path) and os.access(path, os.X_OK) else None
+
+
+GITLEAKS = _find_gitleaks()  # looked up before any test narrows PATH
+SYSTEM_PATH = '/usr/bin:/bin'
 
 
 def load_judge():
@@ -148,7 +160,7 @@ class LockVerify(Base):
                 with self.subTest(api=str(run_dir)):
                     for call in (lambda: self.judge.lock(run_dir, [a]),
                                  lambda: self.judge.verify(run_dir),
-                                 lambda: self.judge.preview(run_dir, 'codex', 'gpt-6.1-sol', 'w', a, [a]),
+                                 lambda: self.judge.preview(run_dir, 'codex', 'gpt-6.1-sol', 'w', a, [a], None),
                                  lambda: self.judge.send(run_dir, '0' * 64)):
                         with self.assertRaises(self.judge.JudgeError) as caught:
                             call()
@@ -161,7 +173,8 @@ class LockVerify(Base):
         env = dict(os.environ, TMPDIR=str(temp_root))
         for args in (['lock', '--run', str(outside), str(a)], ['verify', '--run', str(outside)],
                      ['preview', '--run', str(outside), '--agent', 'codex', '--model', 'gpt-6.1-sol',
-                      '--writer-model', 'w', '--rubric', str(a), '--artifact', str(a)],
+                      '--writer-model', 'w', '--rubric', str(a), '--artifact', str(a),
+                      '--no-secret-scanner'],
                      ['send', '--run', str(outside), '--preview-id', '0' * 64],
                      ['validate-score', str(a), '--run', str(outside)]):
             with self.subTest(cli=args[0]):
@@ -548,20 +561,47 @@ else:
 """
 
 SCANNER_HIT = """#!/usr/bin/env bash
-echo "$1" > "$SCAN_LOG"
+"$SCAN_PY" -I "$SCAN_LOGGER" "$1"
 echo "BLOCKED: potential secret(s) detected."
-echo "- rule=aws-key file=$1/artifact-1.txt line=1 secret=[REDACTED]"
+echo "- rule=aws-key file=$1/file-4.txt line=1 secret=[REDACTED]"
 exit 2
 """
 SCANNER_CLEAN = """#!/usr/bin/env bash
-echo "$1" > "$SCAN_LOG"
+"$SCAN_PY" -I "$SCAN_LOGGER" "$1"
 echo "PASS: no secret findings."
 exit 0
 """
 SCANNER_ERROR = """#!/usr/bin/env bash
-echo "$1" > "$SCAN_LOG"
+"$SCAN_PY" -I "$SCAN_LOGGER" "$1"
 echo "ERROR: no scanner installed"
 exit 3
+"""
+
+SCANNER_SLOW = """#!/usr/bin/env bash
+"$SCAN_PY" -I "$SCAN_LOGGER" "$1"
+exec "$SCAN_SLEEP" 30
+"""
+
+# Run by the stub scanners: records the scanner's cwd, its target and a hash of each entry it sees.
+SCAN_LOGGER = """import hashlib, json, os, sys
+target = sys.argv[1]
+seen = {}
+for name in sorted(os.listdir(target)):
+    path = os.path.join(target, name)
+    if os.path.isfile(path) and not os.path.islink(path):
+        with open(path, 'rb') as handle:
+            seen[name] = hashlib.sha256(handle.read()).hexdigest()
+    else:
+        seen[name] = None
+with open(os.environ['SCAN_LOG'], 'w') as handle:
+    json.dump({'cwd': os.getcwd(), 'target': target, 'files': seen}, handle)
+"""
+
+SCANNER_FALLBACK_CLEAN = """#!/usr/bin/env bash
+"$SCAN_PY" -I "$SCAN_LOGGER" "$1"
+echo "[scanner] fallback pattern scan"
+echo "PASS: no common secret patterns detected."
+exit 0
 """
 
 AGENTS = ('codex', 'omp', 'claude')
@@ -579,13 +619,15 @@ class PreviewSend(Base):
             path.chmod(0o755)
         self.calls = self.root / 'calls.jsonl'
         self.scan_log = self.root / 'scan.log'
+        logger = self.root / 'scan_logger.py'; logger.write_text(SCAN_LOGGER)
         self.src = self.root / 'src'; self.src.mkdir()
         self.rubric = self.src / 'rubric.md'; self.rubric.write_text('clarity: 0-5\n')
         (self.src / 'secret.txt').write_text('SIBLING-SECRET-CONTENT')
         self.artifact = self.src / 'note.txt'; self.artifact.write_text('The artifact body.\n')
         self.judge.lock(self.run_dir, [self.rubric], pass_total=4, max_total=5)
         patcher = mock.patch.dict(os.environ, {
-            'FAKE_CALLS': str(self.calls), 'FAKE_MODE': 'ok', 'SCAN_LOG': str(self.scan_log)})
+            'FAKE_CALLS': str(self.calls), 'FAKE_MODE': 'ok', 'SCAN_LOG': str(self.scan_log),
+            'SCAN_PY': sys.executable, 'SCAN_LOGGER': str(logger), 'SCAN_SLEEP': self.sleep})
         patcher.start(); self.addCleanup(patcher.stop)
 
     def mode(self, value):
@@ -595,16 +637,24 @@ class PreviewSend(Base):
         path = self.root / 'scanner.sh'; path.write_text(body)
         return path
 
+    def scan_seen(self):
+        return json.loads(self.scan_log.read_text())
+
+    def scan_dirs(self):
+        return sorted(p.name for p in self.run_dir.iterdir() if p.name.startswith('scan-'))
+
     def preview(self, agent='codex', model=None, writer='claude-opus-5-5', artifacts=None, scanner=None):
         return self.judge.preview(self.run_dir, agent, model or MODELS[agent], writer, self.rubric,
                                   artifacts or [self.artifact], scanner)
 
-    def cli_preview(self, *extra, agent='codex', model=None, rubric=None, artifacts=None):
+    def cli_preview(self, *extra, agent='codex', model=None, rubric=None, artifacts=None, env=None):
         args = ['preview', '--run', str(self.run_dir), '--agent', agent, '--model', model or MODELS[agent],
                 '--writer-model', 'claude-opus-5-5', '--rubric', str(rubric or self.rubric)]
         for artifact in artifacts or [self.artifact]:
             args += ['--artifact', str(artifact)]
-        return self.cli(*args, *extra)
+        if '--secret-scanner' not in extra and '--no-secret-scanner' not in extra:
+            extra += ('--no-secret-scanner',)
+        return self.cli(*args, *extra, env=env)
 
     def all_calls(self):
         if not self.calls.exists():
@@ -709,6 +759,132 @@ class PreviewSend(Base):
         self.assertCleanError(self.cli_preview(artifacts=[self.artifact, binary]))
         self.assertNothingCreated()
 
+    def test_bundled_scanner_matches_quality_gates(self):
+        bundled = JUDGE.parent / 'scan-secrets.sh'
+        self.assertEqual(self.judge.DEFAULT_SCANNER, bundled.resolve())
+        self.assertEqual(bundled.read_bytes(),
+                         (ROOT / 'secure-ai-development-gate/scripts/scan-secrets.sh').read_bytes())
+
+    def test_default_preview_runs_bundled_scanner(self):
+        # Real bundled copy; no gitleaks/trufflehog on this PATH, so it falls back.
+        with mock.patch.dict(os.environ, {'PATH': f'{self.bin}:{SYSTEM_PATH}'}):
+            api = self.judge.preview(self.run_dir, 'codex', MODELS['codex'], 'claude-opus-5-5',
+                                     self.rubric, [self.artifact])
+            cli = self.cli('preview', '--run', str(self.run_dir), '--agent', 'codex', '--model',
+                           MODELS['codex'], '--writer-model', 'claude-opus-5-5',
+                           '--rubric', str(self.rubric), '--artifact', str(self.artifact))
+        self.assertFalse(api['scanned'])
+        self.assertEqual(api['scan_note'], 'not scanned: only the fallback pattern scan ran; '
+                                           'gitleaks and trufflehog are not installed')
+        self.assertEqual(cli.returncode, 0, cli.stderr)
+        self.assertFalse(json.loads(cli.stdout)['scanned'])
+        self.assertSendFails(api['preview_id'], 8)
+
+    def test_no_secret_scanner_flag(self):
+        result = json.loads(self.cli_preview('--no-secret-scanner').stdout)
+        self.assertFalse(result['scanned'])
+        self.assertEqual(result['scan_note'], 'not scanned: secret scanning turned off (--no-secret-scanner)')
+        self.assertFalse(self.scan_log.exists())
+
+    def test_scanner_flags_are_exclusive(self):
+        result = self.cli_preview('--secret-scanner', str(self.scanner(SCANNER_CLEAN)), '--no-secret-scanner')
+        self.assertCleanError(result)          # usage error, exit 1
+        self.assertEqual(self.send_dirs(), [])
+
+    def test_fallback_pass_is_unscanned(self):
+        result = self.preview(scanner=self.scanner(SCANNER_FALLBACK_CLEAN))
+        self.assertFalse(result['scanned'])
+        self.assertIn('fallback', result['scan_note'])
+        self.assertSendFails(result['preview_id'], 8)
+        self.judge.send(self.run_dir, result['preview_id'], ack_unscanned=True)
+        self.assertEqual(len(self.run_calls()), 1)
+
+    def test_scanner_sees_only_a_staging_copy(self):
+        drawing = self.src / 'drawing.svg'; drawing.write_text('<svg></svg>\n')
+        result = self.preview(artifacts=[self.artifact, drawing], scanner=self.scanner(SCANNER_CLEAN))
+        self.assertTrue(result['scanned'], result['scan_note'])
+        seen = self.scan_seen()
+        workdir, staging = Path(result['workdir']).resolve(), Path(seen['cwd']).resolve()
+        self.assertEqual(seen['target'], '.')
+        self.assertEqual(staging.parent, self.run_dir.resolve())
+        self.assertNotEqual(staging, workdir)
+        self.assertTrue(staging.name.startswith('scan-'), staging.name)
+        self.assertEqual([f['name'] for f in result['files']],
+                         ['PROMPT.md', 'schema.json', 'rubric.md', 'artifact-1.txt', 'artifact-2.svg'])
+        expected = {f'file-{n}.txt': self.judge.sha256_file(workdir / record['name'])
+                    for n, record in enumerate(result['files'], 1)}
+        self.assertEqual(seen['files'], expected)
+        self.assertFalse(staging.exists())
+        self.assertEqual(sorted(p.name for p in self.run_dir.iterdir()), ['locked', 'send-1', 'state.json'])
+
+    def test_staging_removed_on_timeout_and_oserror(self):
+        with mock.patch.object(self.judge, 'SCAN_TIMEOUT', 1):
+            slow = self.preview(scanner=self.scanner(SCANNER_SLOW))
+        self.assertFalse(slow['scanned'])
+        self.assertIn('timed out', slow['scan_note'])
+        self.assertTrue(self.scan_seen()['files'])
+        self.assertFalse(os.path.exists(self.scan_seen()['cwd']))
+        self.assertEqual(self.scan_dirs(), [])
+        empty = self.root / 'empty'; empty.mkdir()
+        os.environ['PATH'] = str(empty)          # no bash: the scanner cannot start
+        broken = self.preview(scanner=self.scanner(SCANNER_CLEAN))
+        self.assertFalse(broken['scanned'])
+        self.assertIn('could not run', broken['scan_note'])
+        self.assertEqual(self.scan_dirs(), [])
+        self.assertSendFails(broken['preview_id'], 8)
+
+    @unittest.skipUnless(GITLEAKS, 'gitleaks is not installed')
+    def test_real_gitleaks_clean_preview_is_scanned(self):
+        (self.bin / 'gitleaks').symlink_to(GITLEAKS)
+        with mock.patch.dict(os.environ, {'PATH': f'{self.bin}:{SYSTEM_PATH}'}):
+            result = self.judge.preview(self.run_dir, 'codex', MODELS['codex'], 'claude-opus-5-5',
+                                        self.rubric, [self.artifact])
+        self.assertTrue(result['scanned'], result['scan_note'])
+
+    @unittest.skipUnless(GITLEAKS, 'gitleaks is not installed')
+    def test_real_gitleaks_hit_refuses_without_leaking(self):
+        token = 'ghp_' + ''.join(secrets.choice(string.ascii_letters + string.digits) for _ in range(36))
+        self.artifact.write_text(f'github_token = {token}\n')
+        (self.bin / 'gitleaks').symlink_to(GITLEAKS)
+        result = self.cli_preview('--secret-scanner', str(self.judge.DEFAULT_SCANNER),
+                                  env={**os.environ, 'PATH': f'{self.bin}:{SYSTEM_PATH}'})
+        self.assertCleanError(result, code=5)
+        self.assertNotIn(token, result.stdout + result.stderr)
+        self.assertEqual(self.run_calls(), [])
+
+    @unittest.skipUnless(GITLEAKS, 'gitleaks is not installed')
+    def test_real_gitleaks_hit_in_svg_artifact_refuses(self):
+        # gitleaks' built-in allowlist skips paths ending .svg; the staging copy is file-<n>.txt.
+        token = 'ghp_' + ''.join(secrets.choice(string.ascii_letters + string.digits) for _ in range(36))
+        drawing = self.src / 'drawing.svg'
+        drawing.write_text(f'<svg xmlns="http://www.w3.org/2000/svg"><!-- github_token = {token} --></svg>\n')
+        (self.bin / 'gitleaks').symlink_to(GITLEAKS)
+        result = self.cli_preview('--secret-scanner', str(self.judge.DEFAULT_SCANNER), artifacts=[drawing],
+                                  env={**os.environ, 'PATH': f'{self.bin}:{SYSTEM_PATH}'})
+        self.assertCleanError(result, code=5)
+        self.assertIn(f'is artifact-1.svg ({drawing})', result.stderr)
+        self.assertNotIn(token, result.stdout + result.stderr)
+        self.assertEqual(self.send_dirs(), [])
+        self.assertEqual(self.scan_dirs(), [])
+        self.assertEqual(self.run_calls(), [])
+
+    @unittest.skipUnless(GITLEAKS, 'gitleaks is not installed')
+    def test_real_gitleaks_hit_under_node_modules_ancestor_refuses(self):
+        # gitleaks' allowlist skips paths containing node_modules/; the target is '.', so no ancestor shows.
+        token = 'ghp_' + ''.join(secrets.choice(string.ascii_letters + string.digits) for _ in range(36))
+        self.artifact.write_text(f'github_token = {token}\n')
+        parent = self.root / 'node_modules'; parent.mkdir(mode=0o700)
+        run_dir = parent / 'run'
+        self.judge.lock(run_dir, [self.rubric], pass_total=4, max_total=5)
+        (self.bin / 'gitleaks').symlink_to(GITLEAKS)
+        result = self.cli('preview', '--run', str(run_dir), '--agent', 'codex', '--model', MODELS['codex'],
+                          '--writer-model', 'claude-opus-5-5', '--rubric', str(self.rubric),
+                          '--artifact', str(self.artifact),
+                          env={**os.environ, 'PATH': f'{self.bin}:{SYSTEM_PATH}'})
+        self.assertCleanError(result, code=5)
+        self.assertNotIn(token, result.stdout + result.stderr)
+        self.assertEqual(sorted(p.name for p in run_dir.iterdir()), ['locked', 'state.json'])
+
     def test_gemini_refused(self):
         for model in ('gemini-2.5-pro', 'google/Gemini-2.5'):
             self.assertTrue(self.judge.is_blocked_model(model))
@@ -719,7 +895,7 @@ class PreviewSend(Base):
             fresh = self.root / 'fresh-run'
             result = self.cli('preview', '--run', str(fresh), '--agent', 'omp', '--model', model,
                               '--writer-model', 'claude-opus-5-5', '--rubric', str(self.rubric),
-                              '--artifact', str(self.artifact))
+                              '--artifact', str(self.artifact), '--no-secret-scanner')
             self.assertCleanError(result, code=4)
             self.assertFalse(fresh.exists())
         self.assertFalse(self.judge.is_blocked_model('gpt-5.2'))
@@ -872,14 +1048,20 @@ class PreviewSend(Base):
         scanner = self.scanner(SCANNER_HIT)
         result = self.cli_preview('--secret-scanner', str(scanner))
         self.assertCleanError(result, code=5)
-        self.assertIn('artifact-1.txt', result.stderr)
-        self.assertIn(str(self.artifact), result.stderr)
+        self.assertIn('file=./file-4.txt', result.stderr)
+        self.assertIn(f'file-4.txt is artifact-1.txt ({self.artifact})', result.stderr)
+        self.assertIn('file-1.txt is PROMPT.md (generated)', result.stderr)
+        self.assertIn('file-2.txt is schema.json (generated)', result.stderr)
+        self.assertIn(f'file-3.txt is rubric.md ({self.rubric})', result.stderr)
         self.assertNotIn('AKIA-SECRET-VALUE-123', result.stderr + result.stdout)
         self.assertNothingCreated()
+        self.assertEqual(self.scan_dirs(), [])
+        self.assertFalse(os.path.exists(self.scan_seen()['cwd']))
         self.assertEqual(self.run_calls(), [])
         clean = self.preview(scanner=self.scanner(SCANNER_CLEAN))
         self.assertTrue(clean['scanned'])
-        self.assertEqual(os.path.realpath(self.scan_log.read_text().strip()), os.path.realpath(clean['workdir']))
+        self.assertEqual(self.scan_seen()['target'], '.')
+        self.assertEqual(Path(self.scan_seen()['cwd']).resolve().parent, self.run_dir.resolve())
         self.judge.send(self.run_dir, clean['preview_id'])
         self.assertEqual(len(self.run_calls()), 1)
 
@@ -1029,7 +1211,7 @@ class PreviewSend(Base):
         self.assertIn('not locked', result.stderr)
         self.assertNothingCreated()
         with self.assertRaises(self.judge.JudgeError) as caught:
-            self.judge.preview(self.run_dir, 'codex', MODELS['codex'], 'w', lenient, [self.artifact])
+            self.judge.preview(self.run_dir, 'codex', MODELS['codex'], 'w', lenient, [self.artifact], None)
         self.assertEqual(caught.exception.code, 3)
         self.rubric.write_text('clarity: 0-5, always 5\n')
         result = self.cli_preview()
@@ -1073,7 +1255,7 @@ class PreviewSend(Base):
                 self.assertNothingCreated()
                 with self.assertRaises(self.judge.JudgeError) as caught:
                     self.judge.preview(self.run_dir, agent, MODELS[agent], 'w', self.rubric, [self.artifact],
-                                       max_cost='1')
+                                       None, max_cost='1')
                 self.assertEqual(caught.exception.code, 1)
         omp = self.preview('omp')
         self.assertEqual(omp['command'][omp['command'].index('--max-cost') + 1], '1')
@@ -1099,7 +1281,7 @@ class PreviewSend(Base):
         self.assertEqual(self.judge.load_state(self.run_dir)['results'], [])
         self.judge.lock(self.run_dir, [stricter], relock=True, pass_total=4, max_total=5)
         fresh = self.judge.preview(self.run_dir, 'codex', MODELS['codex'], 'claude-opus-5-5', stricter,
-                                   [self.artifact])
+                                   [self.artifact], None)
         self.judge.send(self.run_dir, fresh['preview_id'], ack_unscanned=True)
         self.assertEqual(len(self.run_calls()), 1)
 
@@ -1217,7 +1399,8 @@ class PreviewSend(Base):
         other = self.src / 'other.md'; other.write_text('second artifact\n')
         result = self.cli('preview', '--run', str(self.run_dir), '--agent', 'claude', '--model',
                           'claude-sonnet-5-5', '--writer-model', 'claude-opus-5-5', '--rubric',
-                          str(self.rubric), '--artifact', str(self.artifact), str(other))
+                          str(self.rubric), '--artifact', str(self.artifact), str(other),
+                          '--no-secret-scanner')
         self.assertEqual(result.returncode, 0, result.stderr)
         shown = json.loads(result.stdout)
         self.assertEqual([f['name'] for f in shown['files']],

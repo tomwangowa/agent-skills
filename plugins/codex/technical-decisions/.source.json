@@ -49,6 +49,7 @@
       "deep-reading/references/synthesis.md",
       "raise-the-bar/agents/openai.yaml",
       "raise-the-bar/scripts/judge.py",
+      "raise-the-bar/scripts/scan-secrets.sh",
       "tech-research-pipeline/agents/openai.yaml",
       "role-orchestrator/agents/openai.yaml",
       "role-orchestrator/pm-agent-prompt.md",
@@ -84,7 +85,7 @@
       "technical-proposal-review",
       "ui-design-analyzer"
     ],
-    "version": "0.2.0"
+    "version": "0.2.1"
   },
   "resources": {
     "assumption-extractor/SKILL.md": "baded6842af910b0abbef9692dc2eb16a5a41dd507af02e963cabbc168449080",
@@ -108,9 +109,10 @@
     "docs/plugins/team-instructions.md": "ae64c5535cbbefc4157477330eb2fff15e9185ac30f980a7913a3a6b96abd1a0",
     "micro-poc-validator/SKILL.md": "efe88a633ef73cc84468a5486c1e65fc685034377fbb824177da9396482e89f2",
     "narrative-auditor/SKILL.md": "657304779ad551a93b3100c838e82d48af1867bc58a201f209dd7de73a69864e",
-    "raise-the-bar/SKILL.md": "67f99166f94dc99ffac9a33686e2f4e503ba9f6adfa0f61d01bcdc247dee11b7",
+    "raise-the-bar/SKILL.md": "676b02483602f512ac3b6ddf476f190136d999da8843d07b92a81582163221ba",
     "raise-the-bar/agents/openai.yaml": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
-    "raise-the-bar/scripts/judge.py": "0822ff0baf84ca629189a57d7a0aeb62a38d627f873ccff5ff4d2467ee29b5fb",
+    "raise-the-bar/scripts/judge.py": "cb546197defa851d256da8ae5f8899175d6604cd9833ce3679f342eb330e2610",
+    "raise-the-bar/scripts/scan-secrets.sh": "a11bdfca7aadfb1b858e613993971bb729fb7b27b4586bb975a355992b641504",
     "research-cross-validator/SKILL.md": "681f2708a6ff55a9c69a0d462532a17c5139962fa1045978d424f02f9b292222",
     "research-synthesis/SKILL.md": "2bca1e8fdf21e754d7e1a1ac3ed5fd4c70960916062ab616c7435ccd99a84ae4",
     "role-orchestrator/SKILL.md": "6337b046ad35d803c51b276e94f43b545c94cb9afea3f9ac53e204fd8e294c81",
