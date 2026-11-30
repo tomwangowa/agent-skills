@@ -1,6 +1,6 @@
 # quality-gates
 
-Version 0.2.4; claude CLI.
+Version 0.2.5; claude CLI.
 
 Included skills:
 

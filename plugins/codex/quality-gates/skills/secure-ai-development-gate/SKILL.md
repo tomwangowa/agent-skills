@@ -202,6 +202,20 @@ before exposing the relevant content to AI when practical. What it scans:
   8.19), or `trufflehog git`. A subdirectory or single file is scanned
   without history. If `.git` exists but git cannot read it, the result is
   exit `3`. The fallback pattern scan never reads history.
+- A target that is a symlink, to a file or a directory, is first resolved to
+  its real path, and every scan reads that path. When the argument itself
+  names a symlink (trailing slashes ignored), the script prints the real path
+  on a `Resolved target:` line under `Secret scan target:`. Other paths, such
+  as `.`, a relative folder, or one under a symlinked folder such as macOS
+  `/var`, are resolved too but add no line. A dangling link or a link loop
+  gives exit `3`, and so does a resolved path that does not name the same
+  file as the argument or is itself a symlink, which happens when a name
+  ends in a newline.
+- The fallback pattern scan reads a directory target from inside it, so a
+  target whose real name is `build`, `vendor`, `dist`, `node_modules` or
+  `.git` is not skipped by its own exclude rules, and its finding paths are
+  relative to the target (`./c.txt`). Each finding prints only the file and
+  line, never the matched text.
 
 trufflehog runs with `--no-verification`, so candidate secrets are not sent to
 their providers to be verified.
@@ -270,14 +284,15 @@ What gitleaks still does not find:
   `vendor/foo/x.env` is scanned. The target can therefore still hide content
   by placing it under one of these paths; check them yourself when that
   matters. A single-file target whose name matches one of them, such as
-  `package-lock.json`, is not read at all and reports PASS.
+  `package-lock.json`, is not read at all and reports PASS; for a symlinked
+  target this is the name of the file the link resolves to.
 - Files and directories the current user cannot read. gitleaks skips them
   and can still report PASS; a target directory the script cannot enter
   gives exit `3`.
-- Content reached only through a symlink. Neither gitleaks nor trufflehog
-  follows a single-file target that is a symlink, or symlinks inside a
-  directory target. A target that is itself a symlink to a directory is
-  scanned by gitleaks; trufflehog does not follow it and reports PASS.
+- Content reached only through a symlink inside a directory target. The
+  script resolves a target that is a symlink (file or directory) and scans
+  the real path; symlinks inside a directory target are still not followed by
+  either scanner, so content reached only through them is not scanned.
 - The bundled rules file contains one gitleaks rule's regex text, so scanning
   a tree that includes the plugin itself reports that file once under
   gitleaks. trufflehog 3.99.8 reports nothing in it.

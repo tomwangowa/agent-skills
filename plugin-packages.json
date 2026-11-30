@@ -4,7 +4,7 @@
     {
       "name": "quality-gates",
       "display_name": "Towa: Quality Gates",
-      "version": "0.2.4",
+      "version": "0.2.5",
       "skills": [
         "code-review-claude",
         "code-review-codex",
@@ -57,7 +57,7 @@
     {
       "name": "technical-decisions",
       "display_name": "Towa: Technical Decisions",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "skills": [
         "brainstorming",
         "assumption-extractor",

@@ -21,3 +21,8 @@ fe412dda683ec53d599a3ec20bd23c72872acd1e:plugins/claude/quality-gates/skills/sec
 fe412dda683ec53d599a3ec20bd23c72872acd1e:plugins/codex/quality-gates/skills/secure-ai-development-gate/scripts/gitleaks-rules.toml:aws-amazon-bedrock-api-key-short-lived:285
 fe412dda683ec53d599a3ec20bd23c72872acd1e:plugins/claude/technical-decisions/skills/raise-the-bar/scripts/gitleaks-rules.toml:aws-amazon-bedrock-api-key-short-lived:285
 fe412dda683ec53d599a3ec20bd23c72872acd1e:plugins/codex/technical-decisions/skills/raise-the-bar/scripts/gitleaks-rules.toml:aws-amazon-bedrock-api-key-short-lived:285
+# Same false positive for the changed scan-secrets.sh hashes in commit c0b8ca9.
+c0b8ca9e19a1a08111ee25fae6299586bd45448a:plugins/claude/quality-gates/.source.json:generic-api-key:77
+c0b8ca9e19a1a08111ee25fae6299586bd45448a:plugins/codex/quality-gates/.source.json:generic-api-key:77
+c0b8ca9e19a1a08111ee25fae6299586bd45448a:plugins/claude/technical-decisions/.source.json:generic-api-key:117
+c0b8ca9e19a1a08111ee25fae6299586bd45448a:plugins/codex/technical-decisions/.source.json:generic-api-key:117
