@@ -2,15 +2,15 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "c2c242c7e5d30f046d74aa67846f6c0932313c49f60126441988d263791a8e98"
+      "sha256": "1aebfc785428cc0ad0c1fa95131ed1ed927701a1e33c704606a8dbcdaf57dc73"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "d6c0999fc8bad06d5e412f34f3b82fdc0821a90c51c27e798c7f6e46059e0c63"
+      "sha256": "d9d13507643e9bdab88eafa740c2d3b50e440e03c8f37ea97b7de34eee3e95f0"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "36bb4fa5eeca4a3e812bbd9ebf675e6fd05720f95bd398cbd21060945bbb400c"
+      "sha256": "b548eaf84632a9d48a278562d6618913044c4ec69b7973eb907d98cba9cbea45"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -66,7 +66,7 @@
     },
     "skills/session-preferences/README.md": {
       "mode": 420,
-      "sha256": "d17ca8ea3e5085745483801bb6cf2940cefaa844aff28af422f5491dbe2e0c28"
+      "sha256": "c4a9003a539c425101f4fae2015364f739d453224ff036f0eb3d88f889f66c50"
     },
     "skills/session-preferences/SKILL.md": {
       "mode": 420,
@@ -78,7 +78,7 @@
     },
     "skills/session-preferences/references/INDEX.md": {
       "mode": 420,
-      "sha256": "23a4f15b67a269c681594be2bbab732f8da2af20179a58a25c11138d31ddf92b"
+      "sha256": "c2ff4af9d6ead1406e2f2b614fde6def7716d6b9c71c76ca8319a7d01c4995bf"
     },
     "skills/session-preferences/references/deai-longform.md": {
       "mode": 420,
@@ -95,6 +95,10 @@
     "skills/session-preferences/references/explanation-depth.md": {
       "mode": 420,
       "sha256": "6534600a806d83ac50eff47015e43614a62bacdb27c662c626f2dc8d97e5131c"
+    },
+    "skills/session-preferences/references/session-naming.md": {
+      "mode": 420,
+      "sha256": "36785f7d6aacc7d11d87492d88ed54bf2708da2216ce677b8cd5d1c439d2d510"
     },
     "skills/session-preferences/references/socratic-dialogue.md": {
       "mode": 420,

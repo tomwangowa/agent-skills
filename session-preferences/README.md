@@ -71,6 +71,7 @@ PYTHONPATH=runtime python3 -m agent_skills_runtime.doctor --config preferences -
 - `deai-voice.md`：通用、可分享的日常去 AI 味規則、優先序與按需載入判斷。
 - `explanation-depth.md`：重要判斷、設計變更和交接內容要交代理由、影響範圍、取捨與驗證方式。
 - `socratic-dialogue.md`：brainstorming 這類一問一答時，把問題講清楚並附例子。
+- `session-naming.md`：接手 handoff 的第一則回覆與收尾時，建議一個 `專案 類型 具體主題` 格式的 session 名稱（Claude Code 附上 `/rename` 指令）。
 
 「每則回覆附三個下一步」是另一個 skill：`$control-return`，有自己的 SessionStart hook，同一個 `AGENT_SESSION_PREFS=off` 也會關掉它。
 

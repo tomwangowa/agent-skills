@@ -58,5 +58,11 @@ Before sending, ask: can the reader decide the next step from this message alone
 - **使用者說「有哪些 skill」「skill 列表」「我的 skills」**: invoke skill-router list
 - **Session 結束前**: 當使用者表示要結束工作（「結束」「收工」「done」「先這樣」「今天到這」），MUST invoke `activity-logger` 記錄本次 session 的工作脈絡，再讓使用者離開。提醒使用者：「記得用 /activity-logger 記錄再走」。寫入後要確認輸出含 `Activity logged successfully`，或寫入的 session 檔案路徑；兩者都沒有，就不能告訴使用者已記錄。
 
+## Session naming
+- 時機：(1) 第一則使用者訊息要求讀 handoff 檔（例如 `.claude/handoffs/*.md`）時，讀完後必須在第一則回覆提出，再繼續工作；透過 session-start 接手時，必須在使用者確認要接手哪一份之後提出。名稱的類型與主題取自 handoff 的任務，不是「接手」這個動作。(2) 使用者說要結束（「結束」「收工」「done」「先這樣」「今天到這」）或你寫 handoff 時，必須在該則回覆、下一步清單之前提出；session 中途記 activity log 不算收尾。每次收尾最多提一次；對話裡已看到使用者改過名或拒絕過建議，就略過；看不到目前的名稱時不要自行假設。
+- 順帶提出即可，不要停下來等使用者回覆；不要改 session 檔。
+- 格式：`專案 類型 具體主題`，以空格分隔。專案用全小寫、使用者事後會想到的專案，通常是 repo 名稱；在 git worktree 裡用主 repo 名稱，不用 worktree 資料夾名；在 A 目錄做 B 的事就寫 B。類型只能是 `除錯`、`功能`、`審查`、`研究`、`交接`、`簡報`、`回覆` 之一，不得自創，都不適用就問我；只有主要工作就是交接本身時才用 `交接`。主題寫可搜尋的具體名詞（PR／issue 編號、分支名、skill 名、錯誤現象、對象），避免「問題」「測試」這類泛用詞，同一串工作沿用同一個關鍵字。
+- 以可直接貼上的一行 `/rename <名稱>` 提出，附一句理由，說明專案、類型與主題為何這樣選。
+
 ## Lessons
 - lessons 由 work-journal plugin 的 SessionStart hook 載入（`/lesson setup` 之後才啟用），這裡不要另外執行 `lesson.py`。

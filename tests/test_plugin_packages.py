@@ -26,7 +26,7 @@ APPROVED_VERSIONS = {
     'repo-workflow': '0.3.1',
     'content-tools': '0.2.1',
     'work-journal': '0.3.0',
-    'session-preferences': '0.1.7',
+    'session-preferences': '0.1.8',
     'skill-toolbox': '0.1.4',
 }
 

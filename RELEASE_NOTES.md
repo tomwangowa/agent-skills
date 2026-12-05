@@ -48,6 +48,7 @@ Each entry uses two labels:
 #### Added
 
 - `[minor][core]` 新增 `raise-the-bar`（`technical-decisions` 0.2.0，實驗性、僅由使用者呼叫）：先寫出以成果為主的任務，用專家方法取代角色扮演提示，在修改前鎖定外部評審，並以「不合理目標」引出點子。附帶 `scripts/judge.py` 與 `agents/openai.yaml`。
+- `[minor][integration]` `session-preferences` 0.1.8 新增常駐模組 `session-naming.md`：接手 handoff 時與收尾時，agent 會順帶建議一個 `專案 類型 具體主題` 格式的 session 名稱，類型限 `除錯`、`功能`、`審查`、`研究`、`交接`、`簡報`、`回覆`。Claude Code 附上可直接貼上的 `/rename <名稱>`；Codex 請使用者執行 `/rename` 後輸入名稱。repo 擁有者的全域指示來源 `global/CLAUDE.md` 與 `global/AGENTS.md` 也加上同一段規則。
 
 #### Fixed
 
@@ -64,6 +65,7 @@ Each entry uses two labels:
 #### Added
 
 - `[minor][core]` Added `raise-the-bar` (`technical-decisions` 0.2.0, experimental, user-invoked only): states an outcome-first task, uses expert methods instead of role prompts, locks an outside judge before any change, and uses an unreasonable goal to draw out ideas. Ships `scripts/judge.py` and `agents/openai.yaml`.
+- `[minor][integration]` `session-preferences` 0.1.8 adds an always-loaded `session-naming.md` module: at handoff start and at wrap-up, the agent suggests in passing a session name in the form `<project> <type> <topic>`, with the type limited to `除錯`, `功能`, `審查`, `研究`, `交接`, `簡報` and `回覆`. Claude Code gets a paste-ready `/rename <name>`; in Codex the agent asks the user to run `/rename` and enter the name. The repository owner's global instruction sources, `global/CLAUDE.md` and `global/AGENTS.md`, carry the same rule.
 
 #### Fixed
 
