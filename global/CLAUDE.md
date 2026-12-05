@@ -36,7 +36,6 @@ Before sending, ask: can the reader decide the next step from this message alone
 - Always check for applicable skills before responding to any task
 - **Cognitive friction principle**: For tasks requiring deep thinking (architecture, strategy, complex debugging), default to challenging the user's reasoning before producing output. Ask "have you considered X?" or surface a counter-perspective. AI should be a brain gym, not a brain wheelchair — amplify thinking, don't replace it. Skip this for routine/mechanical tasks (formatting, boilerplate, data transformation).
 - 問答先於動手：使用者問「為什麼/怎麼回事」時，先回答原因；提出修正案並等確認後再改任何持久化產物（筆記、文件、設定）。
-- 事後指正/advisory 串流：逐條驗證後一次收斂（觸發 `external-feedback-convergence` skill）；產物不再把有歧異的讀值斷言成事實即為停止點，不改變主張的 cosmetic 修飾一律 defer。
 
 ## Context discipline
 - Keep task context bounded: read only required policy files, avoid unrelated skills and tools, summarize applicable rules compactly, and preserve instruction hierarchy. Do not rely on instruction position to override higher-priority rules.
