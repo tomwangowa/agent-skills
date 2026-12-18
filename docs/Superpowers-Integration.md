@@ -60,7 +60,7 @@ SessionStart (matcher: startup|clear|compact) → run-hook.cmd session-start
 
 | 功能 | 實際路由到 | superpowers 對應 skill | 為什麼這樣路由 |
 |------|-----------|------------------------|----------------|
-| Brainstorming | **自製 `brainstorming`** | ❌ 不用 `superpowers:brainstorming` | 自製版是 superset：scope escalation（可 route 到 role-orchestrator）、pre-mortem、REQUIRED 串 tech-feasibility / critical-research、rationalization prevention 表、worked examples |
+| Brainstorming | **自製 `brainstorming`** | ❌ 不用 `superpowers:brainstorming` | 自製版多了 scope escalation（建議使用者改跑 role-orchestrator）、pre-mortem、Phase 4 必串 tech-feasibility / critical-research；superpowers 開場注入要先用它自己的版本，全域指示明定衝突時以自製版為準 |
 | 完成驗證 | **自製 `completion-gate`** | ❌ 不用 `superpowers:verification-before-completion` | 功能等價，已登記於 registry；保持 user-skill-first 一致性 |
 | Code review | **依 runtime 的原生 reviewer**（Claude Code → `code-review-claude`；Codex → `code-review-codex`） | ❌ 不用 `superpowers:requesting-code-review`、`receiving-code-review`、`code-reviewer` agent | `code-review-gemini` 已退役；未來外部 reviewer 須明確選模型與確認 diff 範圍 |
 

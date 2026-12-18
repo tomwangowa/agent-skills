@@ -44,7 +44,7 @@ Before sending, ask: can the reader decide the next step from this message alone
 - Comments explain "why" not "what"; use JSDoc for public APIs
 
 ## Skill Routing
-- **Brainstorming**: 使用 `brainstorming`（user version），**不要**用 `superpowers:brainstorming`。user 版是 superset — 多出 scope escalation（可 route 到 role-orchestrator）、pre-mortem 失敗分析、REQUIRED 串 tech-feasibility / critical-research、rationalization prevention 表、worked examples。`superpowers:brainstorming` 無法單獨卸（屬 plugin bundle），因此 brainstorming trigger 絕不路由到它。
+- **Brainstorming**: 用 `technical-decisions:brainstorming`，不用 `superpowers:brainstorming`。superpowers 的指示若要你先用它自己的 brainstorming，以這條為準。
 - **Debug / error / bug**: MUST invoke `systematic-debugging` via Skill tool BEFORE any analysis. Triggers: user describes error, pastes logs, mentions server error, 500, exception, stack trace, or "不會動/壞了". Do NOT skip this even if the root cause seems obvious.
 - **Code review — Codex native first pass**: 任何 generic review 意圖（"review", "code review", "quick review", "看一下 code", "check my changes", "幫我看 code", "掃一眼"）一律先調用 `code-review-codex`。不得把其他 runtime 的原生 skill 當成 Codex review 的替代品。
 - **Code review — Gemini retired**: `code-review-gemini` 已退役；不得被路由或呼叫、附加到 pre-commit，或接收 diff。使用者明確要求 Gemini review 時，說明它已退役並走 Codex native review。
