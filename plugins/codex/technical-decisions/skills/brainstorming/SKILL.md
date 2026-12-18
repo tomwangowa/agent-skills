@@ -90,7 +90,7 @@ not turn it into a transcript.
 digraph brainstorming {
     "Explore project context" [shape=box];
     "Scope escalation check" [shape=diamond];
-    "Invoke role-orchestrator" [shape=doublecircle];
+    "User invokes role-orchestrator" [shape=doublecircle];
     "Visual questions ahead?" [shape=diamond];
     "Offer Visual Companion\n(own message, no other content)" [shape=box];
     "Grill decisions\n(one at a time + recommended answer)" [shape=box];
@@ -104,8 +104,8 @@ digraph brainstorming {
     "Invoke writing-plans skill" [shape=doublecircle];
 
     "Explore project context" -> "Scope escalation check";
-    "Scope escalation check" -> "Invoke role-orchestrator" [label="medium/large"];
-    "Scope escalation check" -> "Visual questions ahead?" [label="small"];
+    "Scope escalation check" -> "User invokes role-orchestrator" [label="medium/large, user agrees"];
+    "Scope escalation check" -> "Visual questions ahead?" [label="small, or user declines"];
     "Visual questions ahead?" -> "Offer Visual Companion\n(own message, no other content)" [label="yes"];
     "Visual questions ahead?" -> "Grill decisions\n(one at a time + recommended answer)" [label="no"];
     "Offer Visual Companion\n(own message, no other content)" -> "Grill decisions\n(one at a time + recommended answer)";
@@ -163,10 +163,14 @@ Suggest switching to `role-orchestrator`:
 > "This looks like a medium/large-scale project — multiple components,
 > significant scope. The `role-orchestrator` pipeline (PM → RD with
 > structured artifacts and approval gates) would provide better
-> requirements and design at this scale. Want to switch?"
+> requirements and design at this scale. To switch, run
+> `/technical-decisions:role-orchestrator` (Claude Code) or
+> `$technical-decisions:role-orchestrator` (Codex); otherwise I'll continue here."
 
-If the user agrees, invoke `role-orchestrator` and stop brainstorming.
-If the user declines, continue with brainstorming as normal.
+`role-orchestrator` is user-only, so the agent cannot invoke it, and a reply
+such as "yes" does not invoke it. If the user runs the command, stop
+brainstorming. If the user declines or replies without running it, continue
+with brainstorming as normal.
 
 **Skip this check if** the user explicitly asked for brainstorming or
 the task is clearly a single-feature addition within an existing project.
