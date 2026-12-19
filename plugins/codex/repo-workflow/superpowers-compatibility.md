@@ -1,6 +1,6 @@
 # Superpowers 相容性
 
-七包沿用外部 Superpowers，不內嵌它的 skills。僅安裝內容、日誌或偏好套件，不要求 Superpowers。依賴分類與選定分支在 `plugin-packages.json`，hooks 只注入該包路由；偏好 off 不會移除工程路由。
+七包沿用外部 Superpowers，不內嵌它的 skills。僅安裝內容、日誌或偏好套件，不要求 Superpowers。依賴分類與選定分支在 `plugin-packages.json`，hooks 只注入該包的路由與提醒（例如 Claude Code 版 skill-toolbox 在 superpowers 未啟用時，補上「回應前先檢查有沒有適用的 skill」；Codex 版不掛）；偏好 off 不會移除工程路由與這條提醒。
 
 檢查時先比對目前 CLI 真正 exposed 的 skill 與 provider，從該 provider 的原生 manifest 讀 identity／version。Task 1 用 CLI 的原生 inventory、實際 source 讀取與 Superpowers 7.0.0 註冊取得證據；registry 提及、快取目錄存在或目錄名稱都不等於目前 session 已註冊。不同 marketplace 可提供同一 manifest identity；不要以來源 URL 不同就判為不相容。
 

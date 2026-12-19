@@ -2,15 +2,15 @@
   "files": {
     ".codex-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "903053bdf02e14a2a2144ff2b9d3bf09c2ac88357b1572c2b3da9ad71bf36f6a"
+      "sha256": "cf222af419cfd182e4c5ba0618c4042cb08d9737612a357638c63024b32235f5"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "434088d1433b7b140dcba16af7c244c5f64e3799c8b073d545b0be39f82f8efe"
+      "sha256": "f92037b0aabb1e3d3686acb470824b93135919b23275e22341a2a76ad8a3c223"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "d5e77e1dffb4df6a24f9b029997fcf2951659323a6746f4b52291f561e8e3d62"
+      "sha256": "27d085d8f411bf34b266dfa0f8643f45e828f90f3a6fa3c31b0a8efab7914a39"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -94,7 +94,7 @@
     },
     "superpowers-compatibility.md": {
       "mode": 420,
-      "sha256": "bc5ef47bcaef98cb60c179dc301b8b4aeba5f03b38dba6e5733016c76f9c0b2a"
+      "sha256": "776d6a0ca54efdc44df3d218a2062a0bdc6fca1c946e3652438dd5f65930d8db"
     },
     "team-instructions.md": {
       "mode": 420,

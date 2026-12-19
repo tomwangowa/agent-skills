@@ -104,7 +104,7 @@
       "qa-to-notes",
       "arxiv-digest"
     ],
-    "version": "0.2.1"
+    "version": "0.2.2"
   },
   "resources": {
     "arxiv-digest/SKILL.md": "8dea2a17289c1f832169d6433092c67fb1617fcae3dbe647afcdfd635a3aa2c9",
@@ -112,7 +112,7 @@
     "arxiv-digest/references/deep-reading-handoff.md": "98165f787334b19f0ca53d0357963c1ed4dad3d71795ed5f2971d1cf62edb3ba",
     "docs/plugins/installation.md": "7232106e4792aa4dd951f10b86036aa12b8a1acc93533fec67623d933c6b86e8",
     "docs/plugins/migration.md": "490e73b51ce147e8c1f10c790f0d14ce7fb5d1eca09ca536711185d214d5ee16",
-    "docs/plugins/superpowers-compatibility.md": "bc5ef47bcaef98cb60c179dc301b8b4aeba5f03b38dba6e5733016c76f9c0b2a",
+    "docs/plugins/superpowers-compatibility.md": "776d6a0ca54efdc44df3d218a2062a0bdc6fca1c946e3652438dd5f65930d8db",
     "docs/plugins/team-instructions.md": "ae64c5535cbbefc4157477330eb2fff15e9185ac30f980a7913a3a6b96abd1a0",
     "interactive-presentation-generator/QUICKSTART.md": "b9edaa3f073c059606ba9b7e0704ecacabccebe919ec0b9c39bafa41cc226d96",
     "interactive-presentation-generator/README.md": "e0856a812ea34a67233d5990f0594f42e3e272bae0c765bbc6fe73b59878543e",

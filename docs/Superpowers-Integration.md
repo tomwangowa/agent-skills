@@ -40,6 +40,8 @@ SessionStart (matcher: startup|clear|compact) → run-hook.cmd session-start
 
 每次開新 session / `clear` / `compact` 時，這個 hook 會把 **`using-superpowers` skill 的完整內容注入 context 最前面**（即對話開頭的 `<EXTREMELY_IMPORTANT> … You have superpowers …` 區塊）。它強制「**回應前先檢查有沒有適用的 skill**」這條規則。
 
+全域 CLAUDE.md 不再重複這條規則，所以 Claude Code 版的 `skill-toolbox`（0.1.5 起）多一個 SessionStart hook：讀使用者層的 `settings.json`（有設定 `CLAUDE_CONFIG_DIR` 時讀那個目錄），`enabledPlugins` 裡沒有任何 `superpowers@…` 設成 `true` 時，自己注入這條提醒；superpowers 啟用中就不輸出任何內容。它只讀使用者層，不讀專案層、local、managed 設定與 `--settings`。只在這些地方停用 superpowers，或使用者層設成 `true` 但 superpowers 沒裝成功、沒載入時，它都看不到，不會補上提醒；只在這些地方啟用 superpowers，或用 `--plugin-dir` 載入時，會多注入一句重複的提醒。Codex 版不掛這個 hook。
+
 除了 `using-superpowers` 由 hook 自動注入，**其餘 superpowers skill 都不自動載入**，需要時透過 `Skill` tool 以 **`superpowers:skill-name`** 命名空間調用。
 
 ---

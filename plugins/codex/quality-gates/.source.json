@@ -52,7 +52,7 @@
       "secure-ai-development-gate",
       "review-convergence-gate"
     ],
-    "version": "0.2.5"
+    "version": "0.2.6"
   },
   "resources": {
     "code-review-claude/README.md": "19d494b39a88125fd20683f7413d9d28d7ad3d907190d1dcb9e06249428ceb7f",
@@ -63,7 +63,7 @@
     "completion-gate/SKILL.md": "37424c6dd3cd209d572a2445cdb3ab500addf750ff01211c18c4034126087387",
     "docs/plugins/installation.md": "7232106e4792aa4dd951f10b86036aa12b8a1acc93533fec67623d933c6b86e8",
     "docs/plugins/migration.md": "490e73b51ce147e8c1f10c790f0d14ce7fb5d1eca09ca536711185d214d5ee16",
-    "docs/plugins/superpowers-compatibility.md": "bc5ef47bcaef98cb60c179dc301b8b4aeba5f03b38dba6e5733016c76f9c0b2a",
+    "docs/plugins/superpowers-compatibility.md": "776d6a0ca54efdc44df3d218a2062a0bdc6fca1c946e3652438dd5f65930d8db",
     "docs/plugins/team-instructions.md": "ae64c5535cbbefc4157477330eb2fff15e9185ac30f980a7913a3a6b96abd1a0",
     "pr-review-assistant/README.md": "01bf20ce053afa030169f3b5981cc6ab0ac7b51e15ab270893fbb44fd3c162c0",
     "pr-review-assistant/SKILL.md": "43406539bddf59429f87b98d1c2d8eb55989023814d607ea1e97a1f6d94fc9cb",

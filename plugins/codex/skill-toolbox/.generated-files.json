@@ -2,15 +2,15 @@
   "files": {
     ".codex-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "8ac9587191374f91369ee2380ce54591ec30d7685b6097edc2b783e96315acc1"
+      "sha256": "f605b1fcf49a18fe34d6142cc6158db9f13391a8e950f5e99a1228f703ae31ce"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "b928d34d6283267206cd4f71e268384d3f28c5afb6025bec6ba0ecb5bf0ed1ac"
+      "sha256": "3770c17a317234debbf6984bf4f935a3d51ad011051487deee207a6120989f33"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "9881ed5a9c93001ec868d888f18b5c8619a723a6b9f799ffc1c485b944664d33"
+      "sha256": "c50940f1a18861895a43db56015381521226c9a4b5493417927d9ab89527b3ba"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -76,6 +76,10 @@
       "mode": 420,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
+    "skills/skill-router/scripts/superpowers_fallback_hook.py": {
+      "mode": 493,
+      "sha256": "000b9f68699eac194a184544e38a37fcc927c95d535301d8fe0ede73fc80a0ce"
+    },
     "skills/skill-router/skill-registry.yaml": {
       "mode": 420,
       "sha256": "c5a44afb5371e5676866d61e1e47ebe09b7fcd20a66035c83fdf7cb7684d9ce9"
@@ -98,7 +102,7 @@
     },
     "superpowers-compatibility.md": {
       "mode": 420,
-      "sha256": "bc5ef47bcaef98cb60c179dc301b8b4aeba5f03b38dba6e5733016c76f9c0b2a"
+      "sha256": "776d6a0ca54efdc44df3d218a2062a0bdc6fca1c946e3652438dd5f65930d8db"
     },
     "team-instructions.md": {
       "mode": 420,

@@ -39,6 +39,7 @@
       "skill-router/skill-registry.yaml",
       "skill-sync/agents/openai.yaml",
       "skill-sync/scripts/sync.sh",
+      "skill-router/scripts/superpowers_fallback_hook.py",
       "claude-workflow-designer/agents/openai.yaml",
       "claude-workflow-designer/references/successful-patterns.md",
       "runtime/agent_skills_runtime/__init__.py",
@@ -54,7 +55,7 @@
       "skill-sync",
       "claude-workflow-designer"
     ],
-    "version": "0.1.4"
+    "version": "0.1.5"
   },
   "resources": {
     "claude-workflow-designer/SKILL.md": "7223029f9c2cf8dc8ad3d2e2f3fbfb4f2c9033ad80484e2f3c6b9d8f38ba6c23",
@@ -62,7 +63,7 @@
     "claude-workflow-designer/references/successful-patterns.md": "5709640b5bd463ac6ba84787088c5461b638ea1977cd701e2064dfec3ef4d391",
     "docs/plugins/installation.md": "7232106e4792aa4dd951f10b86036aa12b8a1acc93533fec67623d933c6b86e8",
     "docs/plugins/migration.md": "490e73b51ce147e8c1f10c790f0d14ce7fb5d1eca09ca536711185d214d5ee16",
-    "docs/plugins/superpowers-compatibility.md": "bc5ef47bcaef98cb60c179dc301b8b4aeba5f03b38dba6e5733016c76f9c0b2a",
+    "docs/plugins/superpowers-compatibility.md": "776d6a0ca54efdc44df3d218a2062a0bdc6fca1c946e3652438dd5f65930d8db",
     "docs/plugins/team-instructions.md": "ae64c5535cbbefc4157477330eb2fff15e9185ac30f980a7913a3a6b96abd1a0",
     "runtime/agent_skills_runtime/__init__.py": "8f2d6d55ca37334c64a3e9f7e64ecf0bd7aa791a485cda6c90f8d8272d44d6fd",
     "runtime/agent_skills_runtime/policy.py": "608b32a8e7992a9d6b944df5a688214f63c9eb1c3e94339d945c8e74dc6b7d81",
@@ -74,6 +75,7 @@
     "skill-auditor/scripts/audit_skill.sh": "cdf936f91c69c9429d605700b1798f2e7ee058b4a06f784e850661286b385ed9",
     "skill-router/SKILL.md": "6480a4ec73e72f0f4b35a08df39d1c7e4825d0b19ecb1963642e164e77e84868",
     "skill-router/agents/openai.yaml": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "skill-router/scripts/superpowers_fallback_hook.py": "000b9f68699eac194a184544e38a37fcc927c95d535301d8fe0ede73fc80a0ce",
     "skill-router/skill-registry.yaml": "9773866cf14ee29a566cf3649f93c9e21d83e3ce769d32f0c7b537891361dc46",
     "skill-sync/SKILL.md": "053fd904f5b18ca7b88458329243ccbd84e43fbd481995d45d32f8c13581fc52",
     "skill-sync/agents/openai.yaml": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",

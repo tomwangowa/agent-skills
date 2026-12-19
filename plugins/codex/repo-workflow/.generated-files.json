@@ -2,15 +2,15 @@
   "files": {
     ".codex-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "a3728210bd8a861a8906e88649cc08686d72458968520ea9894878be2dc5de8a"
+      "sha256": "ee2d247a5b2435ae79cf1ccabd78282c60504ee0c454fc3ec50e9e908b076718"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "d91651bae5eb7965292a31024490a13afd240d26f252ff09c2dafb05d526c73b"
+      "sha256": "bc5d1fc60ea5967dd0bf6c8d6b6d2683abeb56436eaa13c93b43d4f4ecc9b039"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "0f6e7dcfe57494dcbd1ec1c8fb78185214427d811afc8f4910b42073fdf99cad"
+      "sha256": "cc36a6d52859af91545f8935d6498a1c15f4e6292c139fc8499afbe4e142586b"
     },
     "installation.md": {
       "mode": 420,
@@ -94,7 +94,7 @@
     },
     "superpowers-compatibility.md": {
       "mode": 420,
-      "sha256": "bc5ef47bcaef98cb60c179dc301b8b4aeba5f03b38dba6e5733016c76f9c0b2a"
+      "sha256": "776d6a0ca54efdc44df3d218a2062a0bdc6fca1c946e3652438dd5f65930d8db"
     },
     "team-instructions.md": {
       "mode": 420,
