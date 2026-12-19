@@ -86,7 +86,7 @@
       "technical-proposal-review",
       "ui-design-analyzer"
     ],
-    "version": "0.2.4"
+    "version": "0.2.5"
   },
   "resources": {
     "assumption-extractor/SKILL.md": "baded6842af910b0abbef9692dc2eb16a5a41dd507af02e963cabbc168449080",
@@ -106,7 +106,7 @@
     "deep-reading/references/synthesis.md": "38eb05a1a4e8544a8418723555f1a34ffad9288243a0b74b608b059684aeee88",
     "docs/plugins/installation.md": "7232106e4792aa4dd951f10b86036aa12b8a1acc93533fec67623d933c6b86e8",
     "docs/plugins/migration.md": "490e73b51ce147e8c1f10c790f0d14ce7fb5d1eca09ca536711185d214d5ee16",
-    "docs/plugins/superpowers-compatibility.md": "bc5ef47bcaef98cb60c179dc301b8b4aeba5f03b38dba6e5733016c76f9c0b2a",
+    "docs/plugins/superpowers-compatibility.md": "776d6a0ca54efdc44df3d218a2062a0bdc6fca1c946e3652438dd5f65930d8db",
     "docs/plugins/team-instructions.md": "ae64c5535cbbefc4157477330eb2fff15e9185ac30f980a7913a3a6b96abd1a0",
     "micro-poc-validator/SKILL.md": "efe88a633ef73cc84468a5486c1e65fc685034377fbb824177da9396482e89f2",
     "narrative-auditor/SKILL.md": "657304779ad551a93b3100c838e82d48af1867bc58a201f209dd7de73a69864e",

@@ -4,7 +4,7 @@
     {
       "name": "quality-gates",
       "display_name": "Towa: Quality Gates",
-      "version": "0.2.5",
+      "version": "0.2.6",
       "skills": [
         "code-review-claude",
         "code-review-codex",
@@ -57,7 +57,7 @@
     {
       "name": "technical-decisions",
       "display_name": "Towa: Technical Decisions",
-      "version": "0.2.4",
+      "version": "0.2.5",
       "skills": [
         "brainstorming",
         "assumption-extractor",
@@ -144,7 +144,7 @@
     {
       "name": "repo-workflow",
       "display_name": "Towa: Repo Workflow",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "skills": [
         "code-story-teller",
         "repo-sync",
@@ -193,7 +193,7 @@
     {
       "name": "content-tools",
       "display_name": "Towa: Content Tools",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "skills": [
         "presentation-planner",
         "interactive-presentation-generator",
@@ -298,7 +298,7 @@
     {
       "name": "work-journal",
       "display_name": "Towa: Work Journal",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "skills": [
         "activity-logger",
         "work-log-analyzer",
@@ -397,7 +397,7 @@
     {
       "name": "session-preferences",
       "display_name": "Towa: Session Preferences",
-      "version": "0.1.8",
+      "version": "0.1.9",
       "skills": [
         "session-preferences",
         "control-return"
@@ -445,7 +445,7 @@
     {
       "name": "skill-toolbox",
       "display_name": "Towa: Skill Toolbox",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "skills": [
         "skill-auditor",
         "skill-router",
@@ -466,6 +466,7 @@
         "skill-router/skill-registry.yaml",
         "skill-sync/agents/openai.yaml",
         "skill-sync/scripts/sync.sh",
+        "skill-router/scripts/superpowers_fallback_hook.py",
         "claude-workflow-designer/agents/openai.yaml",
         "claude-workflow-designer/references/successful-patterns.md",
         "runtime/agent_skills_runtime/__init__.py",

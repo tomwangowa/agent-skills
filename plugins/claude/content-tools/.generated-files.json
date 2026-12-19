@@ -2,15 +2,15 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "ca1ae334218e19e2ed11c68e50f5e6cb22ad1b2c7f48d9c32154e78625d3f3ca"
+      "sha256": "c9c250df21da16f05b76e0f15048bfcab9709995611eea57ab42aaf835d114d1"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "682b2b60753067cc386ca5fdea963c92215e555d61dad5ea46e9c327a7eb51ea"
+      "sha256": "3ea4dadfc9237427092992d5921783d110ea06baec7176c68433b1ced7491855"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "5ebedc23a0a302bee7279176ded2c7732c15f363f65d1b8e5d6eecf904708a93"
+      "sha256": "321989e1021d8a0e01a17c7792d77959203e1271a40f61ad56a2e612790abb8e"
     },
     "installation.md": {
       "mode": 420,
@@ -238,7 +238,7 @@
     },
     "superpowers-compatibility.md": {
       "mode": 420,
-      "sha256": "bc5ef47bcaef98cb60c179dc301b8b4aeba5f03b38dba6e5733016c76f9c0b2a"
+      "sha256": "776d6a0ca54efdc44df3d218a2062a0bdc6fca1c946e3652438dd5f65930d8db"
     },
     "team-instructions.md": {
       "mode": 420,

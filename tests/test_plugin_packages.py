@@ -21,13 +21,13 @@ APPROVED = {
     'skill-toolbox': 'skill-auditor skill-router skill-sync claude-workflow-designer',
 }
 APPROVED_VERSIONS = {
-    'quality-gates': '0.2.5',
-    'technical-decisions': '0.2.4',
-    'repo-workflow': '0.3.1',
-    'content-tools': '0.2.1',
-    'work-journal': '0.3.0',
-    'session-preferences': '0.1.8',
-    'skill-toolbox': '0.1.4',
+    'quality-gates': '0.2.6',
+    'technical-decisions': '0.2.5',
+    'repo-workflow': '0.3.2',
+    'content-tools': '0.2.2',
+    'work-journal': '0.3.1',
+    'session-preferences': '0.1.9',
+    'skill-toolbox': '0.1.5',
 }
 
 

@@ -4,6 +4,10 @@
       {
         "hooks": [
           {
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/skill-router/scripts/superpowers_fallback_hook.py\"",
+            "type": "command"
+          },
+          {
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/policy.py\"",
             "type": "command"
           }

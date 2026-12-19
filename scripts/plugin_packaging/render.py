@@ -113,6 +113,10 @@ def render_package(repo_root: Path, package: dict, surface: str, destination: Pa
     elif package['name'] == 'work-journal':
         # Lessons stay off until lesson.json exists; the hook is silent before that.
         hooks = ['skills/lesson/scripts/session_start_hook.py']
+    elif package['name'] == 'skill-toolbox' and surface == 'claude':
+        # Reads Claude Code's enabledPlugins; Codex manages superpowers elsewhere,
+        # so the copied script stays unhooked there.
+        hooks = ['skills/skill-router/scripts/superpowers_fallback_hook.py']
     policy, _ = render_policy(package, surface, {})
     if policy:
         (destination / 'hooks').mkdir(parents=True, exist_ok=True)

@@ -2,19 +2,19 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "bd8821fe958175c757a2462ea857e93951d8a1fd3b0a5c785c1b15fb36274221"
+      "sha256": "994111cda40b38384150478f3904cf402083c659602cad700c4ed04368fbdce2"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "b928d34d6283267206cd4f71e268384d3f28c5afb6025bec6ba0ecb5bf0ed1ac"
+      "sha256": "3770c17a317234debbf6984bf4f935a3d51ad011051487deee207a6120989f33"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "152a0c915eb467fe87374ea3774b46a0fa56e543e2f069d2820560fcca29229b"
+      "sha256": "8993cd90fd8a807f91571805b0bf47d3d784286eba499c2f17c16c47342e2cc9"
     },
     "hooks/hooks.json": {
       "mode": 420,
-      "sha256": "fe7aba0aa409520388511aa631b7b53e22d9135c0c74f442dec775e6915fce85"
+      "sha256": "68d5c35fe99dcfada99132267c965e8e5793084812f9c554ea19eab1564aa979"
     },
     "hooks/policy.md": {
       "mode": 420,
@@ -88,6 +88,10 @@
       "mode": 420,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
+    "skills/skill-router/scripts/superpowers_fallback_hook.py": {
+      "mode": 493,
+      "sha256": "000b9f68699eac194a184544e38a37fcc927c95d535301d8fe0ede73fc80a0ce"
+    },
     "skills/skill-router/skill-registry.yaml": {
       "mode": 420,
       "sha256": "0e88083a4617ea6fc80777aec984bd53dcba3c3508631c65f1808fc0d0f57a93"
@@ -110,7 +114,7 @@
     },
     "superpowers-compatibility.md": {
       "mode": 420,
-      "sha256": "bc5ef47bcaef98cb60c179dc301b8b4aeba5f03b38dba6e5733016c76f9c0b2a"
+      "sha256": "776d6a0ca54efdc44df3d218a2062a0bdc6fca1c946e3652438dd5f65930d8db"
     },
     "team-instructions.md": {
       "mode": 420,
