@@ -50,7 +50,7 @@
       "displayName": "Towa: Work Journal",
       "name": "work-journal",
       "source": "./plugins/claude/work-journal",
-      "version": "0.3.1"
+      "version": "0.3.2"
     },
     {
       "description": "session-preferences skills",

@@ -117,6 +117,9 @@ width=$(lesson digest --project demo | python3 -c "import sys; print(len(sys.std
 assert_eq "$width" "127" "long rule truncated at read time"
 clear_lessons
 
+# Keep host git config (signing, hooks, templates) out of the git fixtures.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
 # --- digest: project detected from git root name
 GIT_REPO="$TMP_DIR/my-app"
 mkdir -p "$GIT_REPO/sub"
@@ -124,6 +127,62 @@ git init --quiet "$GIT_REPO"
 fixture 2026-01-05-c.md "my-app rule" project my-app active 2026-01-05
 out=$(cd "$GIT_REPO/sub" && lesson digest)
 assert_contains "$out" "- [專案] my-app rule" "git project detection"
+clear_lessons
+
+# --- digest: a linked worktree counts as its main repository
+git -C "$GIT_REPO" -c user.name=t -c user.email=t@example.invalid commit --quiet --allow-empty -m init
+git -C "$GIT_REPO" worktree add --quiet -b feature-x "$TMP_DIR/worktrees/feature-x"
+fixture 2026-01-05-c.md "my-app rule" project my-app active 2026-01-05
+fixture 2026-01-06-d.md "worktree-name rule" project feature-x active 2026-01-06
+out=$(cd "$TMP_DIR/worktrees/feature-x" && lesson digest)
+assert_contains "$out" "- [專案] my-app rule" "worktree loads main repo lessons"
+assert_not_contains "$out" "worktree-name rule" "worktree folder name is not the project"
+mkdir -p "$TMP_DIR/worktrees/feature-x/src/deep"
+out=$(cd "$TMP_DIR/worktrees/feature-x/src/deep" && lesson digest)
+assert_contains "$out" "- [專案] my-app rule" "worktree subfolder loads main repo lessons"
+clear_lessons
+
+# --- digest: git without --path-format echoes the option and exits 0
+FAKE_BIN="$TMP_DIR/fake-bin"
+mkdir -p "$FAKE_BIN" "$GIT_REPO/sub/deep"
+REAL_GIT="$(command -v git)"
+cat > "$FAKE_BIN/git" <<FAKE
+#!/usr/bin/env bash
+for arg in "\$@"; do
+    if [[ "\$arg" == --path-format=* ]]; then
+        printf '%s\n%s\n' "\$arg" "../../.git"
+        exit 0
+    fi
+done
+exec "$REAL_GIT" "\$@"
+FAKE
+chmod +x "$FAKE_BIN/git"
+fixture 2026-01-05-c.md "my-app rule" project my-app active 2026-01-05
+out=$(cd "$GIT_REPO/sub/deep" && PATH="$FAKE_BIN:$PATH" lesson digest)
+assert_contains "$out" "- [專案] my-app rule" "old git falls back to the toplevel name"
+clear_lessons
+
+# --- digest: a submodule keeps its own folder name
+SUB_SRC="$TMP_DIR/lib-src"
+git init --quiet "$SUB_SRC"
+git -C "$SUB_SRC" -c user.name=t -c user.email=t@example.invalid commit --quiet --allow-empty -m init
+git -C "$GIT_REPO" -c protocol.file.allow=always submodule --quiet add "$SUB_SRC" vendor-lib
+fixture 2026-01-05-c.md "vendor-lib rule" project vendor-lib active 2026-01-05
+out=$(cd "$GIT_REPO/vendor-lib" && lesson digest)
+assert_contains "$out" "- [專案] vendor-lib rule" "submodule falls back to its folder name"
+clear_lessons
+
+# --- digest: several projects per lesson, compared without case
+fixture 2026-01-05-c.md "shared rule" project "other, My-App" active 2026-01-05
+fixture 2026-01-06-d.md "unrelated rule" project "other, third" active 2026-01-06
+out=$(cd "$GIT_REPO/sub" && lesson digest)
+assert_contains "$out" "- [專案] shared rule" "any listed project matches"
+assert_not_contains "$out" "unrelated rule" "unlisted project hidden"
+out=$(lesson digest --project MY-APP)
+assert_contains "$out" "- [專案] shared rule" "case-insensitive match"
+out=$(lesson list --project my-app)
+assert_contains "$out" "(other, My-App) shared rule" "list filter matches any listed project"
+assert_not_contains "$out" "unrelated rule" "list filter hides unlisted project"
 clear_lessons
 
 # --- add: validation and write
@@ -156,6 +215,17 @@ assert_contains "$err" "secret" "secret message"
 rc=0; err=$(echo '{"rule":"r","scope":"project"}' | lesson add --json - 2>&1) || rc=$?
 assert_eq "$rc" "2" "project scope needs project"
 
+for bad in 'a,,b' 'a,' ' , '; do
+    rc=0; err=$(echo "{\"rule\":\"r\",\"scope\":\"project\",\"project\":\"$bad\"}" | lesson add --json - 2>&1) || rc=$?
+    assert_eq "$rc" "2" "empty project name rejected: [$bad]"
+done
+rc=0; err=$(echo '{"rule":"r","scope":"project","project":["a","b"]}' | lesson add --json - 2>&1) || rc=$?
+assert_eq "$rc" "2" "non-string project rejected"
+out=$(echo '{"rule":"g","scope":"global","project":["x"]}' | lesson add --json - --dry-run)
+assert_eq "$out" "ok" "global entry ignores a non-string project"
+path=$(echo '{"rule":"listed","scope":"project","project":" a ,b ","slug":"listed"}' | lesson add --json -)
+assert_contains "$(cat "$path")" 'project: "a, b"' "project list normalised"
+rm -f "$path"
 rc=0; err=$(echo '[1,2]' | lesson add --json - 2>&1) || rc=$?
 assert_eq "$rc" "2" "non-object entry rejected"
 assert_contains "$err" "JSON object" "non-object entry message"

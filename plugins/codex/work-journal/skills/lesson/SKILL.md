@@ -36,7 +36,7 @@ If `/lesson add` comes with no content, propose from the current session instead
 3. Wait for the user: 好 / 改 / 不記. Only after "好":
 4. Write: `<script> add --json - <<'EOF'` … `EOF` with the entry JSON. Fields: `rule`, `scope`, `project` (only for project scope), `why`, `background`, `slug` (short English, `[a-z0-9-]`), `by` (`claude`, `codex`, `gemini` or `user`). The script prints the full path; report only the file name, because the path can contain an account or vault name.
 
-Use the current project name from `git rev-parse --show-toplevel` (folder name), or the current folder name outside git.
+Take the project name from the `[專案:NAME]` header of `<script> list`. Inside a git worktree it is the main repository's folder name; a submodule uses its own folder name, and outside git the current folder name is used. A lesson that applies to several projects lists them in `project`, separated by commas, for example `"Omni-Desktop-Platform, qbit-lab"`; names match without regard to case and cannot contain a comma.
 
 ## When to propose
 
@@ -103,7 +103,7 @@ Agent: (runs migrate --apply with the confirmed mapping)
 - `lesson.json` unreadable, or the settings root not resolvable (a relative `AGENT_SKILLS_CONFIG_DIR` or `XDG_CONFIG_HOME`, or one inside a plugin folder): `digest` prints a `lessons: ⚠` line and the hook gives a `lesson digest not loaded` message. Tell the user; do not overwrite `lesson.json` without confirmation.
 - Lessons folder missing or unreadable (a sync folder that is not mounted is the usual cause): `digest` prints `lessons: ⚠ 讀不到資料夾`, `add` exits with an error. Say so instead of creating a folder.
 - Files that cannot be parsed (empty, half-synced, broken frontmatter): `digest` skips them and shows `⚠ 略過 N 個`. Report the count; do not try to repair them.
-- Invalid entry (empty or multi-line rule, rule over 120 characters, missing project for project scope, secret-looking text): `add` exits with code 2 and a message. Fix the draft with the user, then run it again.
+- Invalid entry (empty or multi-line rule, rule over 120 characters, missing project for project scope, an empty name in the project list such as `"a,,b"`, a project-scope `project` that is not a string, secret-looking text): `add` exits with code 2 and a message. Fix the draft with the user, then run it again.
 - `retire` on a missing or already-retired file, and `migrate` with a missing `--from` folder, exit with code 1 and a message.
 - If the digest line starts with `lessons: ⚠` or says setup is missing, tell the user in one sentence and continue the session.
 

@@ -1,6 +1,6 @@
 # work-journal
 
-Version 0.3.1; claude CLI.
+Version 0.3.2; claude CLI.
 
 Included skills:
 

@@ -131,18 +131,47 @@ def load_config():
     return cfg
 
 
-def detect_project():
-    """Git root folder name; the current folder name outside git."""
+def _git(*args):
     try:
         out = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
+            ["git", "rev-parse", *args],
             capture_output=True, text=True, timeout=5,
         )
-        if out.returncode == 0 and out.stdout.strip():
-            return Path(out.stdout.strip()).name
     except (OSError, subprocess.SubprocessError):
-        pass
-    return Path.cwd().name
+        return ""
+    text = out.stdout.strip() if out.returncode == 0 else ""
+    # git < 2.31 echoes options it does not know (such as --path-format) on
+    # stdout and still exits 0; treat that as no answer so callers fall back.
+    if "\n" in text or text.startswith("-"):
+        return ""
+    return text
+
+
+def detect_project():
+    """Main repository folder name, also inside a linked worktree.
+
+    A worktree shares the main repository's .git directory, so the parent of
+    the common git dir names the repository. When the common dir is not an
+    absolute path named .git (a submodule, a bare repository and its
+    worktrees, or git < 2.31 without --path-format), the toplevel folder name
+    is used, and outside a work tree the current folder name.
+    """
+    common = _git("--path-format=absolute", "--git-common-dir")
+    if common and Path(common).is_absolute() and Path(common).name == ".git":
+        return Path(common).parent.name
+    top = _git("--show-toplevel")
+    return Path(top).name if top else Path.cwd().name
+
+
+def project_names(text):
+    """Split a comma-separated project field into trimmed names."""
+    return [name.strip() for name in str(text or "").split(",")]
+
+
+def in_project(meta, project):
+    """True when project is one of the lesson's names, ignoring case."""
+    wanted = project.strip().casefold()
+    return any(name.casefold() == wanted for name in project_names(meta.get("project")) if name)
 
 
 # ----------------------------------------------------------- frontmatter
@@ -182,7 +211,7 @@ def valid_meta(meta):
         return False
     if not DATE_RE.match(meta.get("created", "")):
         return False
-    if meta["scope"] == "project" and not meta.get("project"):
+    if meta["scope"] == "project" and not any(project_names(meta.get("project"))):
         return False
     return True
 
@@ -236,11 +265,20 @@ def validate_entry(entry):
     scope = entry.get("scope")
     if scope not in ("global", "project"):
         raise ValueError("scope must be 'global' or 'project'")
-    project = str(entry.get("project") or "").strip()
+    raw_project = entry.get("project")
+    if scope == "project" and raw_project is not None and not isinstance(raw_project, str):
+        raise ValueError("project must be a string; separate several names with commas")
+    # A global entry drops its project, so only a project entry must give a string.
+    project = raw_project.strip() if isinstance(raw_project, str) else ""
     if scope == "project" and not project:
         raise ValueError("project is required when scope is 'project'")
     if "\n" in project or "\r" in project:
         raise ValueError("project must be a single line")
+    if scope == "project":
+        names = project_names(project)
+        if not all(names):
+            raise ValueError("project list has an empty name; separate names with single commas")
+        project = ", ".join(names)
     by = str(entry.get("by") or "claude")
     if not re.fullmatch(r"[a-z0-9-]+", by):
         raise ValueError("by must match [a-z0-9-]+")
@@ -355,7 +393,7 @@ def _digest(args):
         items = [
             m for m in active
             if m["scope"] == scope
-            and (scope == "global" or m["project"] == project)
+            and (scope == "global" or in_project(m, project))
         ]
         items.sort(key=lambda m: (m["created"], m["file"]), reverse=True)
         return items[:cap], len(items) > cap
@@ -406,11 +444,11 @@ def cmd_list(args):
     g = [m for m in active if m["scope"] == "global"]
     p = [m for m in active if m["scope"] == "project"]
     if args.project:
-        p = [m for m in p if m["project"] == args.project]
+        p = [m for m in p if in_project(m, args.project)]
     print(f"[全域] {len(g)}/{cfg['cap_global']}")
     for m in g:
         print(f"  {m['file']}  {m['rule']}")
-    mine = [m for m in p if m["project"] == project]
+    mine = [m for m in p if in_project(m, project)]
     print(f"[專案:{project}] {len(mine)}/{cfg['cap_project']}")
     for m in p:
         print(f"  {m['file']}  ({m['project']}) {m['rule']}")
