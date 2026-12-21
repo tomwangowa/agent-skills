@@ -445,7 +445,7 @@
     {
       "name": "skill-toolbox",
       "display_name": "Towa: Skill Toolbox",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "skills": [
         "skill-auditor",
         "skill-router",
@@ -459,8 +459,6 @@
       "runtime_resources": [
         "skill-auditor/README.md",
         "skill-auditor/examples/README.md",
-        "skill-auditor/examples/templates/error-handling-template.md",
-        "skill-auditor/examples/templates/security-section-template.md",
         "skill-auditor/scripts/audit_skill.sh",
         "skill-router/agents/openai.yaml",
         "skill-router/skill-registry.yaml",

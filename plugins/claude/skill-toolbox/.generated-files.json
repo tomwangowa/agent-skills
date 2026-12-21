@@ -2,15 +2,15 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "994111cda40b38384150478f3904cf402083c659602cad700c4ed04368fbdce2"
+      "sha256": "a9156a5e01f7f8bdd15a311995b5b7feadc8315e9924c134e63d8a0576c6c183"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "3770c17a317234debbf6984bf4f935a3d51ad011051487deee207a6120989f33"
+      "sha256": "880166d7e532d3395f8d728b4eab91dddce6484fb97773c9117870c5c5a98053"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "8993cd90fd8a807f91571805b0bf47d3d784286eba499c2f17c16c47342e2cc9"
+      "sha256": "2247d875e4f692052f35760d08f1534b77bcc4cd6fbbd2290420b02b808a9768"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -58,27 +58,19 @@
     },
     "skills/skill-auditor/README.md": {
       "mode": 420,
-      "sha256": "ed7fb84f75473b4f3559f75994851fb79fdb1069bc1766b4947df6c128d2710b"
+      "sha256": "2cd3c2961be5b05d2b6cff86004355f58a1ec11b81473da258c86f5793cf8088"
     },
     "skills/skill-auditor/SKILL.md": {
       "mode": 420,
-      "sha256": "d7382693ce25c5ffc34fca877a7c23aa7b2a1a4e3f6838b41c7a4af8a81501fb"
+      "sha256": "1d65b1e45c53da6906871a5e32f86c0ba9e16601a22be8505f5a9f2b8e67a8db"
     },
     "skills/skill-auditor/examples/README.md": {
       "mode": 420,
-      "sha256": "0c2afbac0538b8697d08d3a8b58d8a501361ddd7769f2ae3e32bb10cc9b2dda1"
-    },
-    "skills/skill-auditor/examples/templates/error-handling-template.md": {
-      "mode": 420,
-      "sha256": "00e7f303333aa641a5b5d12290b3d4bdb0a1cc7b5342762e736cadd3924183fe"
-    },
-    "skills/skill-auditor/examples/templates/security-section-template.md": {
-      "mode": 420,
-      "sha256": "37adcdfaa70858dfa0f9ec0eeef32fa46047885c924198120eb0e09a0e53b4a6"
+      "sha256": "31fdca31b1e765b1cd831df3942ddb4af91f5744713d4c00745b18bbbe9155c8"
     },
     "skills/skill-auditor/scripts/audit_skill.sh": {
       "mode": 493,
-      "sha256": "cdf936f91c69c9429d605700b1798f2e7ee058b4a06f784e850661286b385ed9"
+      "sha256": "d99b286e1ec1a217e7a75334728e265cac2aa79c2f499f566b3f86ec15760399"
     },
     "skills/skill-router/SKILL.md": {
       "mode": 420,
