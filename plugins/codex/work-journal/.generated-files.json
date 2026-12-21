@@ -2,7 +2,7 @@
   "files": {
     ".codex-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "807f5392ab572d1f04538ebcb27bfb3a3cfa6f2c0138a7bd3558dbfd621a7e34"
+      "sha256": "e5edf3526dcded352edcfa1a80e23ccc1918c512bc6e7c00d19a38b4d71d26d8"
     },
     ".mcp.json": {
       "mode": 420,
@@ -10,11 +10,11 @@
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "71fb900e000b7ff251bbb417153b284ae0023359a1a6e0c4a482910060b604c5"
+      "sha256": "7d1992e774d30f16ffe77a4db30bdaa0a26d8d08e541767103b76a7157bf4cbc"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "2fe10ea4e61e196ec3ff6da00c5b68a283dcba8940f59d47e0ea626735be3909"
+      "sha256": "eea72cbffc5b8233b34c2fb52f5b97fe415072088728d2f611b23b8f10b7939f"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -14618,11 +14618,11 @@
     },
     "skills/lesson/SKILL.md": {
       "mode": 420,
-      "sha256": "38ce63139cf628b0997952c0331d5b025376ea99384e57c26166ea112ed94477"
+      "sha256": "6d90a2fae324a3924af2ffb091bdd2babbeec622a2f9c6418421da21a8141061"
     },
     "skills/lesson/scripts/lesson.py": {
       "mode": 493,
-      "sha256": "ce3a1fdeed031325991b42bca9ddfb3bc52b308a4270de3389ef87d1f52a52dc"
+      "sha256": "69d363fe099db3b52511184cddb3648a2f328328b902a64210873cf5907d7a9c"
     },
     "skills/lesson/scripts/session_start_hook.py": {
       "mode": 420,

@@ -2,7 +2,7 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "b420b9c1ef9128e9b095b21948213fd1825769e15242fd1e9974cf656948ed51"
+      "sha256": "243c92b975e2053adc255a6a4afec0524c0fb3b1a0dbe3fea07eaf6c129194e9"
     },
     ".mcp.json": {
       "mode": 420,
@@ -10,11 +10,11 @@
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "71fb900e000b7ff251bbb417153b284ae0023359a1a6e0c4a482910060b604c5"
+      "sha256": "7d1992e774d30f16ffe77a4db30bdaa0a26d8d08e541767103b76a7157bf4cbc"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "f83426f37d8b489f9f4984e84a75e1980d2ba9b48c2112133e40e2be011d8152"
+      "sha256": "e193281eaa8257c4c1b55ac99718a001fac50cf90819918d26bfee05330edc41"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -14618,11 +14618,11 @@
     },
     "skills/lesson/SKILL.md": {
       "mode": 420,
-      "sha256": "38ce63139cf628b0997952c0331d5b025376ea99384e57c26166ea112ed94477"
+      "sha256": "6d90a2fae324a3924af2ffb091bdd2babbeec622a2f9c6418421da21a8141061"
     },
     "skills/lesson/scripts/lesson.py": {
       "mode": 493,
-      "sha256": "ce3a1fdeed031325991b42bca9ddfb3bc52b308a4270de3389ef87d1f52a52dc"
+      "sha256": "69d363fe099db3b52511184cddb3648a2f328328b902a64210873cf5907d7a9c"
     },
     "skills/lesson/scripts/session_start_hook.py": {
       "mode": 420,

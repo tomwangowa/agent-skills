@@ -25,7 +25,7 @@ APPROVED_VERSIONS = {
     'technical-decisions': '0.2.5',
     'repo-workflow': '0.3.2',
     'content-tools': '0.2.2',
-    'work-journal': '0.3.1',
+    'work-journal': '0.3.2',
     'session-preferences': '0.1.9',
     'skill-toolbox': '0.1.5',
 }
