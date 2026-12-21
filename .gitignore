@@ -53,3 +53,6 @@ synced/
 # External skills (symlinks)
 # Skillshare symlink
 skillshare
+
+# Eval run output (prompts, transcripts, reports)
+evals/**/results/
