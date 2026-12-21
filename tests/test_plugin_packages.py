@@ -27,7 +27,7 @@ APPROVED_VERSIONS = {
     'content-tools': '0.2.2',
     'work-journal': '0.3.2',
     'session-preferences': '0.1.9',
-    'skill-toolbox': '0.1.5',
+    'skill-toolbox': '0.1.6',
 }
 
 

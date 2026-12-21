@@ -308,7 +308,7 @@ Activity records 可與 `work-log-analyzer` 搭配使用，跨專案和 session 
 | interactive-presentation-generator | 無外部依賴（內建 20 種樣式模板） |
 | activity-logger | Python 3、`jq`、Git、bundled runtime 與外部 journal 設定 |
 | work-log-analyzer | Python 3、`jq`、`date`、bundled runtime 與外部 journal 設定 |
-| skill-auditor | Bash 4.0+（可選：Gemini CLI 用於語義分析） |
+| skill-auditor | bash 3.2+、awk（語意審查由當前代理人進行） |
 | newsletter-digest | Python 3（內建 `parse_emls.py` 腳本） |
 | skills-query-server | Node.js；來源編譯需要 lockfile 依賴與 TypeScript，測試工具版本見 server README |
 | pptx-to-md | Python 3 + `uv` 或 `pip`（markitdown；`uvx` 可免安裝直接執行） |

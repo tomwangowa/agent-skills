@@ -11,7 +11,7 @@ NC='\033[0m' # No Color
 
 # Audit score tracking. SCORE is raw; reports normalize it to 0-100.
 SCORE=0
-MAX_SCORE=125
+MAX_SCORE=75
 CRITICAL_ISSUES=0
 IMPORTANT_ISSUES=0
 SUGGESTIONS=0
@@ -38,7 +38,7 @@ usage() {
     cat << EOF
 Usage: $0 <skill-directory> [OPTIONS]
 
-Audit a Claude Code skill for quality, security, and best practices.
+Audit a Claude Code skill for structure, portability, context cost and script quality.
 
 Arguments:
   skill-directory    Path to the skill directory to audit
@@ -119,23 +119,26 @@ log_check() {
     echo -e "${BLUE}ℹ️  $1${NC}"
 }
 
-# Detect skill archetype based on directory layout. Skills come in two flavors
-# with very different audit needs:
-#   - script-bearing: has executable scripts under scripts/ — needs Security,
-#     Error Handling, README, etc. (full audit).
-#   - pure-instruction: prompt-only — no I/O, no error surface of its own.
-#     Security/Error Handling checks are category errors here; SKILL.md
-#     itself serves as the README.
+# Detect skill archetype based on directory layout:
+#   - script-bearing: scripts/ holds at least one visible file; Script Quality,
+#     README and quick-start checks apply.
+#   - pure-instruction: prompt-only; SKILL.md itself serves as the README.
+# Files under scripts/, skipping hidden files and hidden directories. Symlinks
+# to files count too. Optional $1 filters by name pattern.
+visible_scripts() {
+    find "$SKILL_DIR/scripts" -mindepth 1 -name '.*' -prune -o \( -type f -o -type l \) -name "${1:-*}" -print 2>/dev/null
+}
+
 detect_archetype() {
     if [[ -d "$SKILL_DIR/scripts" ]]; then
         local script_count
-        # Any non-hidden regular file in scripts/ counts. Broader than an
-        # extension whitelist so .rb, .go, .php, extension-less scripts, etc.
-        # don't slip past as pure-instruction and miss security/error-handling audit.
-        script_count=$(find "$SKILL_DIR/scripts" -type f ! -name '.*' 2>/dev/null | wc -l | tr -d ' ')
+        # Any visible file in scripts/ counts, whatever its extension. Hidden
+        # names (and everything under a hidden directory) are pruned relative
+        # to scripts/, so a hidden parent such as ~/.claude does not matter.
+        script_count=$(visible_scripts | wc -l | tr -d ' ')
         if [[ "$script_count" -gt 0 ]]; then
             SKILL_ARCHETYPE="script-bearing"
-            MAX_SCORE=125
+            MAX_SCORE=75
             return
         fi
     fi
@@ -143,13 +146,10 @@ detect_archetype() {
     # Pure-instruction skills can't earn points from checks that don't apply
     # to them. Subtract the inapplicable checks from the ceiling so the
     # percentage stays comparable across archetypes:
-    #   - Error Handling section pass:        -10
-    #   - Security section pass:              -10
-    #   - Security keyword density (4+ kw):   -20
     #   - README.md present:                   -5
     #   - Quick start guide:                   -5
     #   - Script quality (no scripts):        -10
-    MAX_SCORE=65
+    MAX_SCORE=55
 }
 
 write_archetype_section() {
@@ -158,13 +158,12 @@ write_archetype_section() {
     if [[ "$SKILL_ARCHETYPE" == "script-bearing" ]]; then
         echo "**Detected**: \`script-bearing\` — has executable scripts under \`scripts/\`" >> "$BODY_FILE"
         echo "" >> "$BODY_FILE"
-        echo "All checks apply (Security, Error Handling, Script Quality, README, etc.)." >> "$BODY_FILE"
+        echo "All checks apply (Script Quality, README, Quick Start, etc.)." >> "$BODY_FILE"
     else
         echo "**Detected**: \`pure-instruction\` — no executable scripts" >> "$BODY_FILE"
         echo "" >> "$BODY_FILE"
         echo "Checks tailored for prompt-only skills:" >> "$BODY_FILE"
-        echo "- Skipped: Security keyword density, README.md, Quick Start (SKILL.md serves as README)" >> "$BODY_FILE"
-        echo "- Informational: missing Error Handling / Security sections (no I/O surface to document)" >> "$BODY_FILE"
+        echo "- Skipped: Script Quality, README.md, Quick Start (SKILL.md serves as README)" >> "$BODY_FILE"
     fi
     echo "" >> "$BODY_FILE"
 }
@@ -180,47 +179,63 @@ check_yaml_frontmatter() {
 
     if [[ ! -f "$skill_md" ]]; then
         echo "❌ **CRITICAL**: SKILL.md not found" >> "$BODY_FILE"
-        ((CRITICAL_ISSUES++))
+        CRITICAL_ISSUES=$((CRITICAL_ISSUES + 1))
         return 1
     fi
 
-    # Check if YAML frontmatter exists
-    if ! grep -q "^---$" "$skill_md"; then
-        echo "❌ **CRITICAL**: No YAML frontmatter found" >> "$BODY_FILE"
-        ((CRITICAL_ISSUES++))
+    if grep -q $'\r' "$skill_md"; then
+        echo "❌ **CRITICAL**: SKILL.md has CRLF line endings; convert it to LF" >> "$BODY_FILE"
+        CRITICAL_ISSUES=$((CRITICAL_ISSUES + 1))
         return 1
     fi
 
-    # Extract frontmatter
-    local yaml_content=$(sed -n '/^---$/,/^---$/p' "$skill_md" | sed '1d;$d')
+    # Frontmatter must open on line 1; every other check relies on that.
+    if [[ "$(head -n 1 "$skill_md")" != "---" ]]; then
+        echo "❌ **CRITICAL**: No YAML frontmatter on line 1 (the first line must be \`---\`)" >> "$BODY_FILE"
+        CRITICAL_ISSUES=$((CRITICAL_ISSUES + 1))
+        return 1
+    fi
+
+    # awk, not `tail | grep -q`: grep -q exits early and pipefail then reports
+    # tail's SIGPIPE as a failure on large files.
+    if ! awk 'NR > 1 && $0 == "---" { found = 1; exit } END { exit !found }' "$skill_md"; then
+        echo "❌ **CRITICAL**: Frontmatter is not closed (no second \`---\` line)" >> "$BODY_FILE"
+        CRITICAL_ISSUES=$((CRITICAL_ISSUES + 1))
+        return 1
+    fi
+
+    # Only the first frontmatter block: a body example between --- lines must
+    # not leak into the name and description checks.
+    local yaml_content
+    yaml_content=$(awk 'NR == 1 { next } $0 == "---" { exit } { print }' "$skill_md")
 
     # Check required fields
-    if ! echo "$yaml_content" | grep -q "^name:"; then
+    if ! grep -q "^name:" <<< "$yaml_content"; then
         echo "❌ **CRITICAL**: Missing 'name' field in frontmatter" >> "$BODY_FILE"
-        ((CRITICAL_ISSUES++))
+        CRITICAL_ISSUES=$((CRITICAL_ISSUES + 1))
     else
         # Extract name value (strip quotes and whitespace)
         local name_value=$(echo "$yaml_content" | grep "^name:" | sed 's/^name:[[:space:]]*//' | sed 's/^["'"'"']//' | sed 's/["'"'"']$//' | tr -d '[:space:]')
 
         # Validate name is kebab-case (lowercase letters, digits, hyphens only)
-        if ! echo "$name_value" | grep -qE '^[a-z][a-z0-9]*(-[a-z0-9]+)*$'; then
+        if ! grep -qE '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' <<< "$name_value"; then
             echo "❌ **CRITICAL**: 'name' field must be kebab-case (lowercase, hyphens). Found: \"$name_value\"" >> "$BODY_FILE"
             echo "**Fix**: Use lowercase words separated by hyphens (e.g., \"my-skill-name\")" >> "$BODY_FILE"
-            ((CRITICAL_ISSUES++))
+            CRITICAL_ISSUES=$((CRITICAL_ISSUES + 1))
         # Validate name matches directory name
         elif [[ "$name_value" != "$SKILL_NAME" ]]; then
             echo "❌ **CRITICAL**: 'name' field (\"$name_value\") does not match directory name (\"$SKILL_NAME\")" >> "$BODY_FILE"
             echo "**Fix**: Rename to \"$SKILL_NAME\" to match the directory" >> "$BODY_FILE"
-            ((CRITICAL_ISSUES++))
+            CRITICAL_ISSUES=$((CRITICAL_ISSUES + 1))
         else
             echo "✅ 'name' field present and valid (\"$name_value\")" >> "$BODY_FILE"
             ((SCORE+=5))
         fi
     fi
 
-    if ! echo "$yaml_content" | grep -q "^description:"; then
+    if ! grep -q "^description:" <<< "$yaml_content"; then
         echo "❌ **CRITICAL**: Missing 'description' field in frontmatter" >> "$BODY_FILE"
-        ((CRITICAL_ISSUES++))
+        CRITICAL_ISSUES=$((CRITICAL_ISSUES + 1))
     else
         echo "✅ 'description' field present" >> "$BODY_FILE"
         ((SCORE+=5))
@@ -238,24 +253,11 @@ check_description_voice() {
 
     local skill_md="$SKILL_DIR/SKILL.md"
 
-    # Extract frontmatter block (lines between the two --- delimiters)
-    local frontmatter
-    frontmatter=$(awk '/^---$/{if(found){exit}else{found=1;next}} found{print}' "$skill_md" 2>/dev/null || true)
-
-    # Try to get first line of description value
-    # Handle multiline (description: |) and single-line (description: text)
-    local desc_first_line=""
-
-    # Single-line: description: some text
-    local single
-    single=$(echo "$frontmatter" | grep "^description:" | sed 's/^description:[[:space:]]*//' | tr -d '"'"'" | head -1)
-    if [[ -n "$single" ]] && [[ "$single" != "|" ]] && [[ "$single" != ">" ]]; then
-        desc_first_line="$single"
-    else
-        # Multi-line: lines indented after description: |
-        desc_first_line=$(echo "$frontmatter" | awk '/^description:/{found=1;next} found && /^[a-z]/{exit} found{print}' | \
-            grep -v "^[[:space:]]*$" | head -1 | sed 's/^[[:space:]]*//')
-    fi
+    # Same parser as the context-cost check, so block-scalar indicators
+    # (|-, >-, |2) are handled once. Block lines are joined; the check only
+    # looks at how the text starts.
+    local desc_first_line
+    desc_first_line=$(frontmatter_value "$skill_md" description)
 
     if [[ -z "$desc_first_line" ]]; then
         echo "ℹ️  Description field empty or missing (already flagged above)" >> "$BODY_FILE"
@@ -264,14 +266,14 @@ check_description_voice() {
         return 0
     fi
 
-    if echo "$desc_first_line" | grep -qiE "^(Use when|This skill[[:space:]])"; then
+    if grep -qiE "^(Use when|This skill[[:space:]])" <<< "$desc_first_line"; then
         echo "✅ Description uses correct third-person voice" >> "$BODY_FILE"
         ((SCORE+=5))
     else
         echo "⚠️  **IMPORTANT**: Description should start with \"Use when...\" or \"This skill...\"" >> "$BODY_FILE"
-        echo "**Found**: \"$desc_first_line\"" >> "$BODY_FILE"
+        echo "**Found**: \"${desc_first_line:0:120}\"" >> "$BODY_FILE"
         echo "**Fix**: Rewrite description opening line to \"Use when [trigger conditions]\" or \"This skill [does X] when [conditions]\"" >> "$BODY_FILE"
-        ((IMPORTANT_ISSUES++))
+        IMPORTANT_ISSUES=$((IMPORTANT_ISSUES + 1))
     fi
 
     echo "" >> "$BODY_FILE"
@@ -311,7 +313,7 @@ check_writing_style() {
         echo "- \"You should run...\" → \"Run...\"" >> "$BODY_FILE"
         echo "- \"You can use...\" → \"Use... or To use...\"" >> "$BODY_FILE"
         echo "- \"You need to configure...\" → \"Configure...\"" >> "$BODY_FILE"
-        ((IMPORTANT_ISSUES++))
+        IMPORTANT_ISSUES=$((IMPORTANT_ISSUES + 1))
     fi
 
     echo "" >> "$BODY_FILE"
@@ -325,26 +327,17 @@ check_required_sections() {
 
     local skill_md="$SKILL_DIR/SKILL.md"
 
-    # Error Handling + Security sections.
-    # Only required as CRITICAL on script-bearing skills (their scripts can
-    # fail at runtime / read user input / make external calls). For
-    # pure-instruction skills, missing these sections is informational —
-    # the skill is just a prompt with no I/O surface of its own.
-    local critical_sections=("Error Handling" "Security")
-    for section in "${critical_sections[@]}"; do
+    # Error Handling + Security sections are advisory. A section the agent
+    # does not act on costs context on every invocation; generic security
+    # boilerplate (XSS, CSP) was the largest repeated block across skills.
+    # Script safety itself is checked under Script Quality.
+    local section
+    for section in "Error Handling" "Security"; do
         if grep -qi "##.*$section" "$skill_md"; then
-            echo "✅ Found: **$section** section" >> "$BODY_FILE"
-            # Only score on script-bearing — for pure-instruction these sections
-            # aren't applicable, so writing them shouldn't earn or cost points
-            # (otherwise the score ceiling overflows).
-            if [[ "$SKILL_ARCHETYPE" == "script-bearing" ]]; then
-                ((SCORE+=10))
-            fi
+            echo "ℹ️  Found: **$section** section" >> "$BODY_FILE"
         elif [[ "$SKILL_ARCHETYPE" == "script-bearing" ]]; then
-            echo "❌ **CRITICAL**: Missing **$section** section" >> "$BODY_FILE"
-            ((CRITICAL_ISSUES++))
-        else
-            echo "ℹ️  No **$section** section (pure-instruction skill — not required)" >> "$BODY_FILE"
+            echo "💡 **SUGGESTION**: No **$section** section. Add one only if the agent must act on it (for example, what to do when a script exits non-zero)." >> "$BODY_FILE"
+            SUGGESTIONS=$((SUGGESTIONS + 1))
         fi
     done
 
@@ -364,7 +357,7 @@ check_required_sections() {
     local body_content
     body_content=$(awk 'BEGIN{found=0} /^---$/{found++; if(found==2){skip=1; next}} skip{print}' "$skill_md" 2>/dev/null || true)
     local actionable_lines
-    actionable_lines=$(echo "$body_content" | grep -cE '^[[:space:]]*([-*]|[0-9]+\.)[[:space:]]+' 2>/dev/null || echo 0)
+    actionable_lines=$(echo "$body_content" | grep -cE '^[[:space:]]*([-*]|[0-9]+\.)[[:space:]]+' 2>/dev/null || true)
     actionable_lines=${actionable_lines:-0}
 
     if [[ "$has_instructional_heading" == true ]]; then
@@ -376,10 +369,8 @@ check_required_sections() {
     else
         echo "⚠️  **IMPORTANT**: No instructional content detected" >> "$BODY_FILE"
         echo "**Recommendation**: Add a section explaining how Claude should act on this skill (e.g., '## Workflow', '## Instructions', '## Decision Flow', or a list of actionable rules)" >> "$BODY_FILE"
-        ((IMPORTANT_ISSUES++))
+        IMPORTANT_ISSUES=$((IMPORTANT_ISSUES + 1))
     fi
-
-    # Examples are checked separately in check_examples() — don't double-count here.
 
     echo "" >> "$BODY_FILE"
     log_verbose "Required sections check complete"
@@ -403,7 +394,7 @@ check_hardcoded_paths() {
         echo "" >> "$BODY_FILE"
         echo "**Fix**: Use environment variables or relative paths" >> "$BODY_FILE"
         echo "**Example**: \`Style directory: \$STYLE_DIR (default: ./styles/)\`" >> "$BODY_FILE"
-        ((CRITICAL_ISSUES++))
+        CRITICAL_ISSUES=$((CRITICAL_ISSUES + 1))
     else
         echo "✅ No hardcoded absolute paths detected" >> "$BODY_FILE"
         ((SCORE+=15))
@@ -413,53 +404,152 @@ check_hardcoded_paths() {
     log_verbose "Hardcoded paths check complete"
 }
 
-check_security_keywords() {
-    log_check "Checking security documentation..."
-    echo "## 4. Security" >> "$BODY_FILE"
+# Character count of a string, counting multi-byte characters once.
+char_count() {
+    printf '%s' "$1" | LC_ALL=C tr -d '\200-\277' | wc -c | tr -d '[:space:]'
+}
+
+# Value of a top-level frontmatter key: plain, quoted or block scalar, with
+# continuation lines joined by single spaces. Prints nothing when absent.
+frontmatter_value() {
+    LC_ALL=C awk -v key="$2" '
+        NR == 1 { if ($0 == "---") { infm = 1; next } else exit }
+        infm && $0 == "---" { exit }
+        {
+            if (grab) {
+                if ($0 ~ /^[[:space:]]/ || $0 == "") {
+                    line = $0; sub(/^[[:space:]]+/, "", line); sub(/[[:space:]]+$/, "", line)
+                    if (line != "") out = out (out == "" ? "" : " ") line
+                    next
+                }
+                grab = 0
+            }
+            if (index($0, key ":") == 1) {
+                v = substr($0, length(key) + 2); sub(/^[[:space:]]+/, "", v); sub(/[[:space:]]+$/, "", v)
+                grab = 1
+                if (v ~ /^[|>][-+0-9]*([[:space:]]+#.*)?$/ || v == "") next
+                out = v
+            }
+        }
+        END {
+            if (out ~ /^".*"$/ || out ~ /^\047.*\047$/) out = substr(out, 2, length(out) - 2)
+            print out
+        }' "$1"
+}
+
+# SKILL.md body: everything after the closing frontmatter delimiter, prefixed
+# with the original line number and a tab.
+numbered_body() {
+    LC_ALL=C awk 'NR == 1 && $0 == "---" { fm = 1; next }
+         fm == 1 { if ($0 == "---") fm = 2; next }
+         { print NR "\t" $0 }' "$1"
+}
+
+check_context_cost() {
+    log_check "Checking context cost..."
+    echo "## 4. Context Cost" >> "$BODY_FILE"
     echo "" >> "$BODY_FILE"
 
     local skill_md="$SKILL_DIR/SKILL.md"
 
-    # Pure-instruction skills don't process user input, don't make external
-    # calls, and don't execute scripts — keyword density says nothing about
-    # their safety. Skip the check entirely instead of misleading the reader.
-    if [[ "$SKILL_ARCHETYPE" != "script-bearing" ]]; then
-        echo "ℹ️  Security keyword density check skipped (pure-instruction skill — no I/O surface)" >> "$BODY_FILE"
-        echo "" >> "$BODY_FILE"
-        log_verbose "Security keywords check skipped (pure-instruction)"
-        return 0
+    # 1. Listing text. Claude Code shows description + when_to_use for every
+    # skill on every turn, inside a listing budget shared by all skills; the
+    # Agent Skills specification caps description at 1024 characters.
+    local desc when listing chars
+    desc=$(frontmatter_value "$skill_md" description)
+    when=$(frontmatter_value "$skill_md" when_to_use)
+    listing="$desc${when:+ $when}"
+    chars=$(char_count "$listing")
+    if [[ $(char_count "$desc") -gt 1024 ]]; then
+        echo "❌ **CRITICAL**: description is $(char_count "$desc") characters; the Agent Skills specification allows at most 1024" >> "$BODY_FILE"
+        CRITICAL_ISSUES=$((CRITICAL_ISSUES + 1))
+    elif [[ "$chars" -gt 500 ]]; then
+        echo "⚠️  **IMPORTANT**: description + when_to_use is $chars characters (limit 500). It is sent on every turn; keep the trigger conditions and move the rest into the body" >> "$BODY_FILE"
+        IMPORTANT_ISSUES=$((IMPORTANT_ISSUES + 1))
+    else
+        echo "✅ Listing text is $chars characters (limit 500)" >> "$BODY_FILE"
     fi
 
-    local security_keywords=("XSS" "sanitize" "validate" "escape" "security" "CSP")
-    local found_keywords=0
-    local found_list=""
-
-    for keyword in "${security_keywords[@]}"; do
-        if grep -qi "$keyword" "$skill_md"; then
-            ((found_keywords++))
-            found_list="$found_list $keyword"
-        fi
-    done
-
-    if [[ $found_keywords -ge 4 ]]; then
-        echo "✅ Strong security documentation (found keywords:$found_list)" >> "$BODY_FILE"
-        ((SCORE+=20))
-    elif [[ $found_keywords -ge 2 ]]; then
-        echo "⚠️  **IMPORTANT**: Limited security documentation (found $found_keywords keywords:$found_list)" >> "$BODY_FILE"
-        echo "**Recommendation**: Expand security section to cover XSS, input validation, URL/path safety" >> "$BODY_FILE"
-        ((IMPORTANT_ISSUES++))
-        ((SCORE+=10))
+    # 2. Body length. Claude Code recommends keeping SKILL.md under 500 lines.
+    local body_lines
+    body_lines=$(numbered_body "$skill_md" | wc -l | tr -d '[:space:]')
+    if [[ "$body_lines" -gt 500 ]]; then
+        echo "⚠️  **IMPORTANT**: SKILL.md body is $body_lines lines (limit 500). Move material the agent needs only in some branches to \`references/\` and point to it" >> "$BODY_FILE"
+        IMPORTANT_ISSUES=$((IMPORTANT_ISSUES + 1))
+    elif [[ "$body_lines" -gt 200 && ! -d "$SKILL_DIR/references" ]]; then
+        echo "💡 **SUGGESTION**: SKILL.md body is $body_lines lines with no \`references/\` directory; consider moving branch-specific detail there" >> "$BODY_FILE"
+        SUGGESTIONS=$((SUGGESTIONS + 1))
     else
-        echo "❌ **CRITICAL**: Insufficient security documentation" >> "$BODY_FILE"
-        echo "**Required**: Add Security Considerations section covering:" >> "$BODY_FILE"
-        echo "- Input sanitization (HTML escaping, URL validation)" >> "$BODY_FILE"
-        echo "- File path safety (directory traversal prevention)" >> "$BODY_FILE"
-        echo "- External dependency risks" >> "$BODY_FILE"
-        ((CRITICAL_ISSUES++))
+        echo "✅ SKILL.md body is $body_lines lines (limit 500)" >> "$BODY_FILE"
+    fi
+
+    # 3. Repeated text: the same three consecutive non-blank lines (each at
+    # least 20 bytes) appearing twice, or a repeated level-2 heading.
+    local dups
+    dups=$(numbered_body "$skill_md" | LC_ALL=C awk -F'\t' '
+        {
+            line = substr($0, index($0, "\t") + 1)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", line)
+            if (line == "") next
+            n++; txt[n] = line; ln[n] = $1
+            if (line ~ /^## /) {
+                h = tolower(line)
+                if (h in head) { if (++nh <= 5) print "heading \"" line "\" at lines " head[h] " and " $1 }
+                else head[h] = $1
+            }
+        }
+        END {
+            last = -9
+            for (i = 1; i + 2 <= n; i++) {
+                if (length(txt[i]) < 20 || length(txt[i+1]) < 20 || length(txt[i+2]) < 20) continue
+                k = txt[i] SUBSEP txt[i+1] SUBSEP txt[i+2]
+                if (k in first) {
+                    if (i != last + 1 && ++nb <= 5) print "block at line " ln[i] " repeats line " first[k]
+                    last = i
+                } else first[k] = ln[i]
+            }
+            if (nh > 5) print "(" nh - 5 " more repeated headings)"
+            if (nb > 5) print "(" nb - 5 " more repeated blocks)"
+        }')
+    if [[ -n "$dups" ]]; then
+        echo "💡 **SUGGESTION**: Repeated text (keep one copy and point to it):" >> "$BODY_FILE"
+        echo '```' >> "$BODY_FILE"
+        echo "$dups" >> "$BODY_FILE"
+        echo '```' >> "$BODY_FILE"
+        SUGGESTIONS=$((SUGGESTIONS + 1))
+    else
+        echo "✅ No repeated blocks or level-2 headings" >> "$BODY_FILE"
+    fi
+
+    # 4. Emphatic wording outside code blocks. Recent models follow plain
+    # instructions; stacked MUST/NEVER can make them over-apply a rule.
+    local emphatic
+    emphatic=$(numbered_body "$skill_md" | LC_ALL=C awk -F'\t' '
+        BEGIN { split("MUST NEVER ALWAYS CRITICAL ABSOLUTELY IMPORTANT REQUIRED", w, " "); for (i in w) word[w[i]] = 1 }
+        {
+            line = substr($0, index($0, "\t") + 1)
+            probe = line; sub(/^[[:space:]]+/, "", probe)
+            if (match(probe, /^(```+|~~~+)/)) {
+                run = substr(probe, 1, RLENGTH)
+                rest = substr(probe, RLENGTH + 1); gsub(/[[:space:]]/, "", rest)
+                if (fence == "") { fence = substr(run, 1, 1); flen = RLENGTH; next }
+                if (substr(run, 1, 1) == fence && RLENGTH >= flen && rest == "") { fence = ""; next }
+            }
+            if (fence != "") next
+            gsub(/`[^`]*`/, "", line)
+            m = split(line, tok, /[^A-Za-z]+/)
+            for (j = 1; j <= m; j++) if (tok[j] in word) c++
+        }
+        END { print c + 0 }')
+    if [[ "$emphatic" -ge 10 ]]; then
+        echo "💡 **SUGGESTION**: $emphatic emphatic words (MUST, NEVER, ALWAYS, CRITICAL, ABSOLUTELY, IMPORTANT, REQUIRED) outside code blocks; keep them for rules backed by a real failure and state the rest plainly" >> "$BODY_FILE"
+        SUGGESTIONS=$((SUGGESTIONS + 1))
+    else
+        echo "✅ Emphatic words outside code blocks: $emphatic (suggestion at 10)" >> "$BODY_FILE"
     fi
 
     echo "" >> "$BODY_FILE"
-    log_verbose "Security keywords check complete"
+    log_verbose "Context cost check complete"
 }
 
 check_ambiguous_terms() {
@@ -504,7 +594,7 @@ check_ambiguous_terms() {
 
         # Cap displayed matches.
         if [[ -n "$matches" ]]; then
-            matches=$(echo "$matches" | head -5)
+            matches=$(head -3 <<< "$matches")
         fi
 
         if [[ -n "$matches" ]]; then
@@ -512,11 +602,11 @@ check_ambiguous_terms() {
                 echo "⚠️  **IMPORTANT**: Ambiguous terms detected:" >> "$BODY_FILE"
                 echo "" >> "$BODY_FILE"
                 found_any=true
-                ((IMPORTANT_ISSUES++))
+                IMPORTANT_ISSUES=$((IMPORTANT_ISSUES + 1))
             fi
             echo "**Term: \"$term\"**" >> "$BODY_FILE"
             echo '```' >> "$BODY_FILE"
-            echo "$matches" | head -3 >> "$BODY_FILE"
+            printf '%s\n' "$matches" >> "$BODY_FILE"
             echo '```' >> "$BODY_FILE"
             echo "" >> "$BODY_FILE"
         fi
@@ -538,38 +628,10 @@ check_ambiguous_terms() {
     log_verbose "Ambiguous terms check complete"
 }
 
-check_examples() {
-    log_check "Checking for usage examples..."
-    echo "## 6. Examples & Documentation" >> "$BODY_FILE"
-    echo "" >> "$BODY_FILE"
-
-    local skill_md="$SKILL_DIR/SKILL.md"
-
-    local example_count=$(grep -ci "^###.*example\|^##.*example\|^#.*example" "$skill_md" 2>/dev/null || echo "0")
-    example_count=$(echo "$example_count" | tr -d '\n' | tr -d ' ')
-
-    if [[ $example_count -ge 3 ]]; then
-        echo "✅ Excellent examples ($example_count found)" >> "$BODY_FILE"
-        ((SCORE+=10))
-    elif [[ $example_count -ge 2 ]]; then
-        echo "✅ Sufficient examples ($example_count found)" >> "$BODY_FILE"
-        ((SCORE+=8))
-    elif [[ $example_count -eq 1 ]]; then
-        echo "⚠️  **IMPORTANT**: Only 1 example found, recommend at least 2" >> "$BODY_FILE"
-        ((IMPORTANT_ISSUES++))
-        ((SCORE+=3))
-    else
-        echo "⚠️  **IMPORTANT**: No examples found" >> "$BODY_FILE"
-        echo "**Recommendation**: Add at least 2-3 usage examples showing typical use cases" >> "$BODY_FILE"
-        ((IMPORTANT_ISSUES++))
-    fi
-
-    echo "" >> "$BODY_FILE"
-    log_verbose "Examples check complete"
-}
-
 check_documentation() {
     log_check "Checking documentation files..."
+    echo "## 6. Documentation" >> "$BODY_FILE"
+    echo "" >> "$BODY_FILE"
 
     # README.md and a separate quick-start guide make sense for skills with
     # supporting scripts (where users may need install/usage docs beyond
@@ -582,7 +644,7 @@ check_documentation() {
         else
             echo "⚠️  **SUGGESTION**: No README.md found" >> "$BODY_FILE"
             echo "**Recommendation**: Create README.md with quick start, features, and troubleshooting" >> "$BODY_FILE"
-            ((SUGGESTIONS++))
+            SUGGESTIONS=$((SUGGESTIONS + 1))
         fi
 
         if [[ -f "$SKILL_DIR/QUICKSTART.md" ]] || grep -qi "quick.*start\|getting.*started" "$SKILL_DIR/SKILL.md" 2>/dev/null; then
@@ -590,23 +652,10 @@ check_documentation() {
             ((SCORE+=5))
         else
             echo "⚠️  **SUGGESTION**: No quick start guide" >> "$BODY_FILE"
-            ((SUGGESTIONS++))
+            SUGGESTIONS=$((SUGGESTIONS + 1))
         fi
     else
         echo "ℹ️  README.md / quick-start checks skipped (pure-instruction skill — SKILL.md serves as README)" >> "$BODY_FILE"
-    fi
-
-    # Progressive Disclosure check
-    if [[ -f "$SKILL_DIR/SKILL.md" ]]; then
-        local skill_md_lines
-        skill_md_lines=$(wc -l < "$SKILL_DIR/SKILL.md" | tr -d ' ')
-        if [[ -d "$SKILL_DIR/references" ]]; then
-            echo "✅ Uses \`references/\` directory (Progressive Disclosure pattern)" >> "$BODY_FILE"
-        elif [[ "$skill_md_lines" -gt 200 ]]; then
-            echo "⚠️  **SUGGESTION**: SKILL.md is $skill_md_lines lines with no \`references/\` directory" >> "$BODY_FILE"
-            echo "**Recommendation**: Move large reference sections to \`references/\` to keep SKILL.md lean and context-efficient" >> "$BODY_FILE"
-            ((SUGGESTIONS++))
-        fi
     fi
 
     echo "" >> "$BODY_FILE"
@@ -618,16 +667,18 @@ check_scripts() {
     echo "## 7. Script Quality" >> "$BODY_FILE"
     echo "" >> "$BODY_FILE"
 
-    if [[ ! -d "$SKILL_DIR/scripts" ]]; then
-        echo "ℹ️  No scripts directory (not required)" >> "$BODY_FILE"
+    # Pure-instruction ceilings already exclude Script Quality.
+    if [[ "$SKILL_ARCHETYPE" != "script-bearing" ]]; then
+        echo "ℹ️  No scripts (not required)" >> "$BODY_FILE"
         echo "" >> "$BODY_FILE"
         return 0
     fi
 
-    local script_count=$(find "$SKILL_DIR/scripts" -type f -name "*.sh" 2>/dev/null | wc -l | tr -d ' ')
+    local script_count=$(visible_scripts '*.sh' | wc -l | tr -d ' ')
 
     if [[ $script_count -eq 0 ]]; then
-        echo "ℹ️  No shell scripts found in scripts/" >> "$BODY_FILE"
+        echo "ℹ️  No shell scripts found in scripts/ (Script Quality not scored)" >> "$BODY_FILE"
+        MAX_SCORE=$((MAX_SCORE - 10))
         echo "" >> "$BODY_FILE"
         return 0
     fi
@@ -639,39 +690,39 @@ check_scripts() {
     local max_scripts_score=$((script_count * 3))  # 3 points per script for perfect quality
 
     # Check each script
-    find "$SKILL_DIR/scripts" -type f -name "*.sh" | while read -r script; do
+    while read -r script; do
         local script_name=$(basename "$script")
         echo "**Script: $script_name**" >> "$BODY_FILE"
 
         # Check shebang
         if head -1 "$script" | grep -q "^#!"; then
             echo "- ✅ Has shebang" >> "$BODY_FILE"
-            ((scripts_score++))
+            scripts_score=$((scripts_score + 1))
         else
             echo "- ⚠️  Missing shebang" >> "$BODY_FILE"
-            ((IMPORTANT_ISSUES++))
+            IMPORTANT_ISSUES=$((IMPORTANT_ISSUES + 1))
         fi
 
         # Check error handling
         if grep -q "set -e" "$script"; then
             echo "- ✅ Has error handling (set -e)" >> "$BODY_FILE"
-            ((scripts_score++))
+            scripts_score=$((scripts_score + 1))
         else
             echo "- ⚠️  Missing 'set -e' error handling" >> "$BODY_FILE"
-            ((IMPORTANT_ISSUES++))
+            IMPORTANT_ISSUES=$((IMPORTANT_ISSUES + 1))
         fi
 
         # Check executable permission
         if [[ -x "$script" ]]; then
             echo "- ✅ Executable permission set" >> "$BODY_FILE"
-            ((scripts_score++))
+            scripts_score=$((scripts_score + 1))
         else
             echo "- ⚠️  Not executable (run: chmod +x $script_name)" >> "$BODY_FILE"
-            ((IMPORTANT_ISSUES++))
+            IMPORTANT_ISSUES=$((IMPORTANT_ISSUES + 1))
         fi
 
         echo "" >> "$BODY_FILE"
-    done
+    done < <(visible_scripts '*.sh')
 
     # Add scripts score to total
     if [[ $max_scripts_score -gt 0 ]]; then
@@ -750,7 +801,7 @@ EOF
 - Structure Integrity: Checked
 - Required Sections: Checked
 - Portability: Checked
-- Security: Checked
+- Context Cost: Checked
 - Quality & Clarity: Checked
 - Documentation: Checked
 - Script Quality: Checked
@@ -783,7 +834,7 @@ EOF
 
 ---
 
-**Generated by**: Skill Auditor v1.0.0
+**Generated by**: Skill Auditor v2.0.0
 **Report saved to**: $REPORT_FILE
 EOF
 }
@@ -797,22 +848,27 @@ main() {
     echo "Directory: $SKILL_DIR"
 
     detect_archetype
-    echo "Archetype: $SKILL_ARCHETYPE (raw score ceiling: $MAX_SCORE)"
+    echo "Archetype: $SKILL_ARCHETYPE"
     echo ""
 
     write_archetype_section
 
     # Run all checks (they write to BODY_FILE)
-    check_yaml_frontmatter
-    check_required_sections
-    check_hardcoded_paths
-    check_security_keywords
-    check_ambiguous_terms
-    check_examples
-    check_documentation
-    check_scripts
-    check_description_voice
-    check_writing_style
+    # Without readable frontmatter the other checks would report on the wrong
+    # text, so stop after this one but still write the report.
+    if check_yaml_frontmatter; then
+        check_required_sections
+        check_hardcoded_paths
+        check_context_cost
+        check_ambiguous_terms
+        check_documentation
+        check_scripts
+        check_description_voice
+        check_writing_style
+    else
+        echo "" >> "$BODY_FILE"
+        echo "Remaining checks skipped: fix the frontmatter and run the audit again." >> "$BODY_FILE"
+    fi
 
     # Generate complete report
     generate_report

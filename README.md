@@ -308,7 +308,7 @@ Activity records can be used with `work-log-analyzer` for cross-project and cros
 | activity-logger | Python 3, `jq`, Git, bundled runtime and external journal settings |
 | lesson | Python 3 (standard library only), Git |
 | work-log-analyzer | Python 3, `jq`, `date`, bundled runtime and external journal settings |
-| skill-auditor | Bash 4.0+ (optional: Gemini CLI for semantic analysis) |
+| skill-auditor | bash 3.2+, awk (semantic review by the active agent) |
 | newsletter-digest | Python 3 (bundled `parse_emls.py` script) |
 | skills-query-server | Node.js; source builds need lockfile dependencies and TypeScript (see server README for the supported test toolchain) |
 | pptx-to-md | Python 3 + `uv` or `pip` (for markitdown; `uvx` runs ephemerally with no install) |
