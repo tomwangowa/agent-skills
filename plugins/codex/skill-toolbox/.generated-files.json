@@ -2,15 +2,15 @@
   "files": {
     ".codex-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "9676fb0cec4db77a07caa95169717300379c58ff74957ba205662d1cc9885333"
+      "sha256": "ba47ae7a65fc24b00abe627729b2ee7651c5a5d80205aa74a4d3257af109cd52"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "880166d7e532d3395f8d728b4eab91dddce6484fb97773c9117870c5c5a98053"
+      "sha256": "64698fec8ca73912541e0115c3f17101f6b0975b4d089655e8ff9704c47abfdf"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "edb72580504aaf08ea4aa454882b82c81775cbe49168229fa52cda236f6c9add"
+      "sha256": "9c2bffb18b2c125998939e7142d0a1454a3ef09956cd45f99b0abf0f3d49d22e"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -50,7 +50,7 @@
     },
     "skills/skill-auditor/SKILL.md": {
       "mode": 420,
-      "sha256": "1d65b1e45c53da6906871a5e32f86c0ba9e16601a22be8505f5a9f2b8e67a8db"
+      "sha256": "e4a5c2ba622fbf79b29c095f1fba94b7b74ddd6a881dcdbbe5ce461fc942bdba"
     },
     "skills/skill-auditor/examples/README.md": {
       "mode": 420,
