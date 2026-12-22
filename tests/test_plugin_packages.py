@@ -21,7 +21,7 @@ APPROVED = {
     'skill-toolbox': 'skill-auditor skill-router skill-sync claude-workflow-designer',
 }
 APPROVED_VERSIONS = {
-    'quality-gates': '0.2.8',
+    'quality-gates': '0.2.9',
     'technical-decisions': '0.2.5',
     'repo-workflow': '0.3.2',
     'content-tools': '0.2.2',

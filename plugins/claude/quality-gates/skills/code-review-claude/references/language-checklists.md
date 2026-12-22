@@ -133,4 +133,4 @@ Regardless of language, for HTTP client / retry / validation code:
 
 ## Provenance
 
-Each bullet above is sourced from the finding tables in `demos/Demo-1/review-results/code-review-*.md` (2026-04 benchmark). If you find a recurring class of issue not represented here, add a bullet and a short reproduction note.
+Each bullet above is sourced from the finding tables of a 2026-04 benchmark; its raw result files are not in this repository. If you find a recurring class of issue not represented here, add a bullet and a short reproduction note.
