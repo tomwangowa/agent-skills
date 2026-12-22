@@ -52,11 +52,11 @@
       "secure-ai-development-gate",
       "review-convergence-gate"
     ],
-    "version": "0.2.7"
+    "version": "0.2.8"
   },
   "resources": {
     "code-review-claude/README.md": "4b7a388c04cfcd24952a14a3ed9130b643cdb478a3241145fddb724747926629",
-    "code-review-claude/SKILL.md": "14ab6563f46152317be76276558520d5635e36506660cc1bdc45b13725520af3",
+    "code-review-claude/SKILL.md": "91d567c8cab6813a8543d6d27398d15ad13e57d038dd9df6d902aa385cf89bae",
     "code-review-claude/references/language-checklists.md": "8e0165f779f293a94ca4dcb2753f2af2f6b0997363941c880210ba83688fd314",
     "code-review-codex/SKILL.md": "8ffa49921452d37bc95d02cf78732b309f7ee99d96cd2b3c685c11b993510a18",
     "codebase-audit/SKILL.md": "78a5e8990216743b1850f1b5075af03585537eecf5b93288532a9c8ba3ac571a",

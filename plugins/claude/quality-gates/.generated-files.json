@@ -2,15 +2,15 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "3c67eceddefa2292982bfc89a34b9bc637a062e22e9a5ecb6d6d199efb387493"
+      "sha256": "587dcb5e858e1653077afa7ead63fa1a8e605e3e108ce5b72576059bd9985a46"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "dbbc0d9dd09a4fcd6920d0fdfa8801bd90aa4e7de384f49ba68da53c1abdeb15"
+      "sha256": "b2f7708482892b41c5a85effe6a124f4cb3df365c1fbb6ee1ab78b69f4199b59"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "b7ea0c59f9406238da6aed3f931cc69d3c95945bcb0b5b56d962c3f31feee4c2"
+      "sha256": "1528b6bccd8b10c9c8709b897cc67e8fa3b6623f7d253f4e4604d601aac4a854"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -46,7 +46,7 @@
     },
     "skills/code-review-claude/SKILL.md": {
       "mode": 420,
-      "sha256": "14ab6563f46152317be76276558520d5635e36506660cc1bdc45b13725520af3"
+      "sha256": "91d567c8cab6813a8543d6d27398d15ad13e57d038dd9df6d902aa385cf89bae"
     },
     "skills/code-review-claude/references/language-checklists.md": {
       "mode": 420,

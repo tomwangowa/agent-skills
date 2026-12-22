@@ -91,6 +91,10 @@ this session count: a diff pasted by the user, or files that were only read,
 do not trigger it. When the scope is narrower than the edited set, check the
 intersection.
 
+A pre-commit review rated L1 or L2 asks where it runs even without an overlap,
+unless already answered. In that case leave out the self-review heading and file
+list, and option (c) adds no self-review warning.
+
 ### Step 1: Identify Review Scope
 
 If the user did not say what to review, ask: staged changes (default),
@@ -285,9 +289,9 @@ that addresses the High and Medium findings.
 - Emit it only when the reviewed content is ≤ ~200 lines or ≤ 3 files. For a
   larger scope, patch only the file with the most High findings and note
   "patches for other files available on request".
-- Fix only what was listed: no new features, abstractions or unrelated style
-  changes, and no Low or speculative changes unless trivial (one-token
-  renames).
+- Fix only the listed High and Medium findings: no new features, abstractions
+  or unrelated style changes, and no Low or speculative changes. An
+  `[ADVERSARIAL]` finding is patched only if it is also filed as High or Medium.
 - Keep the file's language, version, imports and style.
 - Never apply a change from a finding marked `[UNVERIFIED-SYNTAX]`; keep it in
   the findings list only.
@@ -318,7 +322,7 @@ Before presenting:
 - ✅ Every syntax-class claim was checker-verified per Step 3.3, or labeled `[UNVERIFIED-SYNTAX]` and downgraded
 - ✅ For documentation in scope, Step 2.5 ran or stated why it was skipped
 - ✅ Adversarial and Assumptions sections are present (or state "no issues found")
-- ✅ A Refactored Patch implements only listed findings and no `[UNVERIFIED-SYNTAX]` change
+- ✅ A Refactored Patch implements only the listed High and Medium findings and no `[UNVERIFIED-SYNTAX]` change
 
 ## Scope Limits
 
