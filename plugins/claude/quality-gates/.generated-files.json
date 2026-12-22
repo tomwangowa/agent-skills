@@ -2,15 +2,15 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "00faa747f08f6d4e4deb788edfd4aa497dc274dba889f8554e38e670ab2df4ce"
+      "sha256": "3c67eceddefa2292982bfc89a34b9bc637a062e22e9a5ecb6d6d199efb387493"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "f92037b0aabb1e3d3686acb470824b93135919b23275e22341a2a76ad8a3c223"
+      "sha256": "dbbc0d9dd09a4fcd6920d0fdfa8801bd90aa4e7de384f49ba68da53c1abdeb15"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "ffdd8d962f5981a5cec1035931b77e972c8c993605df927122cfe1e6a6a2b07e"
+      "sha256": "b7ea0c59f9406238da6aed3f931cc69d3c95945bcb0b5b56d962c3f31feee4c2"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -42,11 +42,11 @@
     },
     "skills/code-review-claude/README.md": {
       "mode": 420,
-      "sha256": "19d494b39a88125fd20683f7413d9d28d7ad3d907190d1dcb9e06249428ceb7f"
+      "sha256": "4b7a388c04cfcd24952a14a3ed9130b643cdb478a3241145fddb724747926629"
     },
     "skills/code-review-claude/SKILL.md": {
       "mode": 420,
-      "sha256": "4ca702aa1393a927bacd38f1ac43f342e9a87e8a14694433d51d91cf249541a9"
+      "sha256": "14ab6563f46152317be76276558520d5635e36506660cc1bdc45b13725520af3"
     },
     "skills/code-review-claude/references/language-checklists.md": {
       "mode": 420,
@@ -58,7 +58,7 @@
     },
     "skills/completion-gate/SKILL.md": {
       "mode": 420,
-      "sha256": "37424c6dd3cd209d572a2445cdb3ab500addf750ff01211c18c4034126087387"
+      "sha256": "da8db3b79d16a8e342db9eea1f754ab41033f26410351cb9627b59aa1f535f05"
     },
     "skills/pr-review-assistant/README.md": {
       "mode": 420,

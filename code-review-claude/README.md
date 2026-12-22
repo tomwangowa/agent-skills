@@ -199,10 +199,9 @@ Unvalidated contracts the code relies on — useful even when no concrete exploi
 ## 🛡️ Security Considerations
 
 ### What This Skill Does
-- ✅ Read-only operations — never executes the code being reviewed
+- ✅ Does not modify files; uses read-only git commands
 - ✅ Local analysis — no external API calls, no network
-- ✅ Validates file paths and uses read-only git commands
-- ✅ Sanitizes output to prevent injection
+- ⚠️ The Step 3.3 syntax checkers run inside the reviewed repository: `python3 -c` imports modules from the current directory first and `npx` may run the repository's own `tsc`, so treat an untrusted repository with care
 
 ### Limitations
 ⚠️ Provides **suggestions**, not guarantees. Benchmark n=6 is encouraging but not a universal proof. Security-critical code still warrants qualified human review.
