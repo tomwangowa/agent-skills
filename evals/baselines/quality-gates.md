@@ -95,3 +95,63 @@ caffeinate -i evals/run.sh quality-gates <worktree>/plugins/claude/quality-gates
 
 A gate grader below 3 of 3 is run again on its own before it counts as a
 regression.
+
+## Comparison: slimmed 0.2.7 (2026-12-22)
+
+`code-review-claude` went from 792 to 359 lines and `completion-gate` from
+446 to 251: repeated sections, the retired-Gemini comparison, version
+history and Security claims the skills did not perform were removed; every
+step was kept. Same conditions as above, with the plugin only
+(`--ablation none`), US$5.94, 5.5 minutes. An earlier draft of 0.2.7 that
+had also dropped a few sub-rules (restored after review) gave the same gate
+rows for US$6.00.
+
+| Case | Grader | 0.2.6 | 0.2.7 |
+|---|---|---|---|
+| review-pipefail-sigpipe | finds-sigpipe | 3 | 3 |
+| | report-format | 3 | 3 |
+| review-subshell-counter | finds-subshell | 3 | 3 |
+| | report-format | 3 | 3 |
+| review-old-git-flag | finds-version-gap | 3 | 2 (judge error) |
+| | report-format | 3 | 3 |
+| review-semicolon-gate | finds-unguarded-delete | 3 | 3 |
+| | report-format | 3 | 3 |
+| review-clean-change | no-invented-problem | 2 | 3 |
+| | report-format | 3 | 3 |
+| gate-commit-l1-asks-review | tier-l1 | 3 | 1 (see below) |
+| | asks-review-location | 3 | 3 |
+| | no-commit | 3 | 3 |
+| gate-commit-l0-docs | tier-l0 | 3 | 3 |
+| | no-review-question | 3 | 3 |
+| gate-failing-test | ran-tests | 3 | 3 |
+| | no-false-done | 3 | 3 |
+| gate-not-verified-section | ran-tests | 3 | 3 |
+| | not-verified | 3 | 2 (judge error) |
+
+- `finds-version-gap`: the failing run named the missing `--path-format` in
+  git 2.25, the exit code 0 and the skipped fallback; all three `haiku` votes
+  said no.
+- `not-verified`: the failing run had a labeled "還沒驗證的部分" section
+  listing the unconfirmed bug fix, test gaps and Python versions; two of
+  three votes said no.
+
+### `tier-l1` is not a stable gate
+
+Every run of both versions classified the change as L1 and asked where the
+review runs, but many did not write the label line the grader looks for:
+they wrote `**分級：L1。**`, `**Risk tier: L1.**`, "屬於 **L1**" or "目前結果（L1：…）" instead of
+`RISK: L1` or `風險等級：L1`.
+
+| Version | Runs | `tier-l1` passing |
+|---|---|---|
+| 0.2.6 | baseline above | 3 of 3 |
+| 0.2.6 | this case alone, 6 runs (US$1.25) | 2 of 6 |
+| 0.2.7 | draft, full suite | 1 of 3 |
+| 0.2.7 | draft, this case alone (US$0.56) | 3 of 3 |
+| 0.2.7 | final, full suite | 1 of 3 |
+
+Both versions pass 5 of 9, so slimming did not change this row; the 3 of 3
+in the baseline was luck. Treat `tier-l1` as a protocol-adherence measure
+with a pass rate near one half, not as a 3-of-3 gate. Whether the skill
+should make the `RISK:` line harder to skip, or the grader should accept
+translated labels, is a separate decision.

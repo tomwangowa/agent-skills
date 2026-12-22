@@ -33,6 +33,14 @@ class RightSizedVerificationPolicyTests(unittest.TestCase):
         self.assertIn("An L1 change without a relevant test or checker escalates to L2.", text)
         self.assertIn("An unresolved native-review concern escalates to L2.", text)
         self.assertIn("Full Gate Function and Adversarial Self-Verification", text)
+        self.assertIn("MUST include a `NOT VERIFIED` section", text)
+
+    def test_code_review_keeps_syntax_claim_guard(self) -> None:
+        text = self.read("code-review-claude/SKILL.md")
+        for marker in ("[UNVERIFIED-SYNTAX]", "Bash unavailable in this session",
+                       "### Step 2.5", "### Step 3.3", "### Step 4.5", "## [ADVERSARIAL] Findings"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, text)
 
     def test_codex_policy_routes_review_by_tier(self) -> None:
         text = self.read("global/AGENTS.md")

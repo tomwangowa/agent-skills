@@ -2,15 +2,15 @@
   "files": {
     ".codex-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "cf222af419cfd182e4c5ba0618c4042cb08d9737612a357638c63024b32235f5"
+      "sha256": "601102598d385cf1041ae16e2468693fd712d9e5e3cc3426337021438b2f0aed"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "f92037b0aabb1e3d3686acb470824b93135919b23275e22341a2a76ad8a3c223"
+      "sha256": "dbbc0d9dd09a4fcd6920d0fdfa8801bd90aa4e7de384f49ba68da53c1abdeb15"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "27d085d8f411bf34b266dfa0f8643f45e828f90f3a6fa3c31b0a8efab7914a39"
+      "sha256": "8ea082e025449b67d72e2bddafc810eb1ff88cd13de4a5375d1e5abd1e42c1b7"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -50,7 +50,7 @@
     },
     "skills/completion-gate/SKILL.md": {
       "mode": 420,
-      "sha256": "37424c6dd3cd209d572a2445cdb3ab500addf750ff01211c18c4034126087387"
+      "sha256": "da8db3b79d16a8e342db9eea1f754ab41033f26410351cb9627b59aa1f535f05"
     },
     "skills/pr-review-assistant/README.md": {
       "mode": 420,

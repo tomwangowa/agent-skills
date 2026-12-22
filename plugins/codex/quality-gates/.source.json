@@ -52,15 +52,15 @@
       "secure-ai-development-gate",
       "review-convergence-gate"
     ],
-    "version": "0.2.6"
+    "version": "0.2.7"
   },
   "resources": {
-    "code-review-claude/README.md": "19d494b39a88125fd20683f7413d9d28d7ad3d907190d1dcb9e06249428ceb7f",
-    "code-review-claude/SKILL.md": "4ca702aa1393a927bacd38f1ac43f342e9a87e8a14694433d51d91cf249541a9",
+    "code-review-claude/README.md": "4b7a388c04cfcd24952a14a3ed9130b643cdb478a3241145fddb724747926629",
+    "code-review-claude/SKILL.md": "14ab6563f46152317be76276558520d5635e36506660cc1bdc45b13725520af3",
     "code-review-claude/references/language-checklists.md": "8e0165f779f293a94ca4dcb2753f2af2f6b0997363941c880210ba83688fd314",
     "code-review-codex/SKILL.md": "8ffa49921452d37bc95d02cf78732b309f7ee99d96cd2b3c685c11b993510a18",
     "codebase-audit/SKILL.md": "78a5e8990216743b1850f1b5075af03585537eecf5b93288532a9c8ba3ac571a",
-    "completion-gate/SKILL.md": "37424c6dd3cd209d572a2445cdb3ab500addf750ff01211c18c4034126087387",
+    "completion-gate/SKILL.md": "da8db3b79d16a8e342db9eea1f754ab41033f26410351cb9627b59aa1f535f05",
     "docs/plugins/installation.md": "7232106e4792aa4dd951f10b86036aa12b8a1acc93533fec67623d933c6b86e8",
     "docs/plugins/migration.md": "490e73b51ce147e8c1f10c790f0d14ce7fb5d1eca09ca536711185d214d5ee16",
     "docs/plugins/superpowers-compatibility.md": "776d6a0ca54efdc44df3d218a2062a0bdc6fca1c946e3652438dd5f65930d8db",
