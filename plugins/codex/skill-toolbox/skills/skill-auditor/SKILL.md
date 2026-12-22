@@ -138,11 +138,18 @@ Agent: runs audit_skill.sh on lesson/ with an output file in the user's
 
 ### Audit before sharing
 
+`release-announcer` is a made-up skill; the findings are illustrative.
+
 ```text
-User: can I share code-review-claude with the team?
-Agent: script: Conditional (body 776 lines; output format repeated at
-       lines 301 and 529). Semantic: Step 4 and Output Format describe the
-       same report; keep one. Recommendation: not yet; slim it first.
+User: can I share release-announcer with the team?
+Agent: script: Score: 87/100, Critical: 0, Important: 1, Suggestions: 0,
+       Readiness: Conditional. The Important finding is "Ambiguous terms
+       detected".
+       Semantic (agent judgment, not script output): contradiction: one step
+       says to ask before posting the announcement, a later step says to post
+       it right away.
+       Recommendation: not yet. Make posting wait for confirmation, replace
+       the vague term with a measurable limit, then audit again.
 ```
 
 ## Error Handling

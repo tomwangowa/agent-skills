@@ -64,7 +64,7 @@
       "displayName": "Towa: Skill Toolbox",
       "name": "skill-toolbox",
       "source": "./plugins/claude/skill-toolbox",
-      "version": "0.1.6"
+      "version": "0.1.7"
     }
   ]
 }
