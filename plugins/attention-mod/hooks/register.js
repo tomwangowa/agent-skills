@@ -29,6 +29,8 @@ let parked = false;
 let parkedTick = 0;
 let rowDrawnTick = -Infinity;
 let statusPinned = false;
+// The tick on which the status line hook cleared the pinned text, until the next tick has cleared it once more.
+let clearedInDrawAt = null;
 let now = 0;
 let endingSessionId = null;
 let reconnecting = null;
@@ -102,6 +104,11 @@ function statusFacts() {
  */
 function syncParkedStatus($) {
   try {
+    // A clear made while drawing returns nothing, so an engine that ignored it would leave both forms on screen.
+    if (clearedInDrawAt !== null && ticks > clearedInDrawAt) {
+      clearedInDrawAt = null;
+      if (!statusPinned) $.ui.status(undefined);
+    }
     if (ticks - rowDrawnTick <= 1) clearPinned($);
     else if (ticks - parkedTick >= 2) {
       // No plugin name here: the host prefixes the line with it.
@@ -121,6 +128,7 @@ function clearPinned($) {
 /** Close the pane like a native × (so updates do not reopen it) and leave the one-line row behind. */
 async function park($) {
   parked = true;
+  clearedInDrawAt = null;
   parkedTick = ticks;
   rowDrawnTick = -Infinity;
   void refreshSession($);
@@ -583,7 +591,7 @@ export function register(on, options) {
     if (text === null) return next(e);
     rowDrawnTick = ticks;
     // Cleared here rather than on the next tick, so the two forms are not on screen together in between.
-    clearPinned($);
+    if (statusPinned) { clearPinned($); clearedInDrawAt = ticks; }
     return next({...e, props:{...e.props, text}});
   });
   on('ui.render', {component:'AskUserQuestion'}, ($, e, next) => {

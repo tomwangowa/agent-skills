@@ -612,3 +612,18 @@ test('a usage that cannot be read does not stop the rest of the step observation
   await step.result;
   expect(await renderedText(await onPageTwo(await $.ui.mount(paneTarget())))).toContain('努力程度：high');
 });
+
+test('the pinned text is cleared once more on the next tick, in case the clear made while drawing was ignored',async($,on)=>{
+  const {h}=await parkedPanel($,on);
+  await h.clock.advance(2000);
+  const clears=()=>h.record.statuses.filter(text=>text===undefined).length;
+  expect(clears()).toBe(0);
+  const status=await $.ui.mount(statusTarget('mine'));
+  expect(clears()).toBe(1);
+  await h.clock.advance(1000);
+  await status.drawn();
+  expect(clears()).toBe(2);
+  await h.clock.advance(1000);
+  await status.drawn();
+  expect(clears()).toBe(2);
+});
