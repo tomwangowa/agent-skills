@@ -180,9 +180,12 @@ NOT VERIFIED（尚未在真機驗證，不可講成已驗證）：
 - 拉窄視窗時的截斷。
 - 面板收起時的授權對話框，彩色行與純文字狀態。
 
+這次檢查之後又改了清除純文字狀態的時機（改成畫彩色行的當下清掉，不等下一個 tick），第四項看的是改之前的行為。
+
 NOT VERIFIED：
 
 - 從 marketplace 安裝後的行為。
 - 面板收起時跳出的是提問對話框（不是授權對話框）時，彩色行和純文字狀態會不會同時出現。
 - 原生 Windows：路徑格式只用測試輸入驗證過。
+- 在 `StatusLine` render hook 裡呼叫 `$.ui.status` 清除，真實引擎是否生效。若被默默忽略，純文字行會和彩色行並存到 `/attention` 或下次重新釘上。
 - Team 或 Enterprise、且有 managed settings 的機器上，`$.state.get` 與 `StatusLine` hook 是否可用。
