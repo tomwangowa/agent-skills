@@ -9,3 +9,7 @@ test('unknown tones fall back to the terminal default instead of throwing', () =
   expect(colorFor(undefined)).toBe(undefined);
   expect(colorFor('toString')).toBe(undefined);
 });
+
+test('the status row has its own tones for model and branch', () => {
+  expect(['model','branch'].map(colorFor)).toEqual(['cyan','magenta']);
+});

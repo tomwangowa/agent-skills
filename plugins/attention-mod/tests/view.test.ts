@@ -29,7 +29,7 @@ test('waits are explicit, ask routes stay unknown, and concurrent tools are visi
 });
 test('pane rows expose the question title and each field label apart from its value',()=>{
   const view=paneRows(createState('s'),0);
-  expect(view.title).toBe('你到底在忙什麼？ v0.6.1');
+  expect(view.title).toBe('你到底在忙什麼？ v0.7.0');
   expect(view.sections.map(s=>s.label)).toEqual(['摘要','即時','外部輸入']);
   expect(inlineFields(view).map(f=>f.label)).toEqual(['目標','脈絡','動作','證據','需要你']);
   expect(inlineFields(view)[0].text).toBe('目的尚不清楚');
@@ -163,7 +163,7 @@ const agentList=[{id:'r',type:'Explore',description:'find routes',status:'runnin
 test('the worktree section sits above the summary, with its path and branch as rows',()=>{
   const view=paneRows(createState('s'),0,{worktree:{path:'/repo/worktrees/x',branch:'feat/x'}});
   expect(view.sections.map(s=>s.label)).toEqual(['工作樹','摘要','即時','外部輸入']);
-  expect(sectionById(view,'worktree').rows).toEqual([{label:'路徑',text:'/repo/worktrees/x'},{label:'分支',text:'feat/x'}]);
+  expect(sectionById(view,'worktree').rows).toEqual([{label:'工作目錄',text:'/repo/worktrees/x'},{label:'分支',text:'feat/x'}]);
 });
 
 test('the subagent section collapses to one count and expands to the live rows, then the newest ended ones',()=>{
@@ -171,7 +171,7 @@ test('the subagent section collapses to one count and expands to the live rows, 
   const collapsed=sectionById(paneRows(createState('s'),0,{agents}),'agents');
   expect(collapsed.summary).toBe('2 個執行中');
   expect(collapsed.notes).toEqual([{text:'子代理：2 個執行中',tone:'muted'}]);
-  expect(collapsed.expandable).toBe(true);
+  expect(collapsed.toggle).toEqual({id:'agents', expanded:false, open:'展開子代理', close:'收起子代理'});
   expect(collapsed.rows).toEqual([]);
   const expanded=sectionById(paneRows(createState('s'),0,{agents,agentsExpanded:true}),'agents');
   expect(expanded.rows).toEqual([{label:'Explore',text:'find routes（running）'},{label:'general-purpose',text:'write tests（waiting）'},{label:'Explore',text:'done（completed）'}]);
@@ -211,7 +211,7 @@ test('the command argument picks a page only when it is exactly 1, 2 or 3 once t
 test('page one holds the live sections, page two the worktree and session reads, page three none',()=>{
   const view=paneRows(createState('s'),0,{worktree:{path:'/r/x',branch:'feat/x'},session:session()});
   expect(pageSections(view,1).map(s=>s.id)).toEqual(['summary','live','inputs']);
-  expect(pageSections(view,2).map(s=>s.id)).toEqual(['worktree','model','usage']);
+  expect(pageSections(view,2).map(s=>s.id)).toEqual(['worktree','model','permission','tokens','usage']);
   expect(pageSections(view,3)).toEqual([]);
 });
 

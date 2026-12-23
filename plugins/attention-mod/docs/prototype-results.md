@@ -163,3 +163,29 @@ NOT VERIFIED（尚未在真機驗證，不可講成已驗證）：
 - Team 或 Enterprise、且有 managed settings（sec-default）的機器上，`agent.list`、`process.run`、`session.cwd` 是否可用。不宣稱。
 - Claude Code 2.1.310 以下版本。最低版本依 2.1.310 型別檔定，沒有驗證更低的版本。
 - `--path-format=absolute` 在 git 2.31 以下的行為：只在本機 git 2.54 驗證過（主 checkout、主 checkout 子目錄、連結的工作樹、連結工作樹的子目錄、符號連結進入的子目錄，目錄都是絕對路徑）。舊版 git 若不套用此旗標，目錄會是相對路徑，面板顯示「無法讀取」，但實際行為未在舊版 git 上確認。
+
+## 收起行與第二頁（0.7.0）
+
+試驗（2026-12-23，Claude Code 2.1.357，本機 `--plugin-dir` 的試驗 Mod）：
+
+- VERIFIED：`claude -p` 在 plan、acceptEdits、bypassPermissions 下，`$.state.get` 讀到對應的權限模式，沒有送出模型請求。
+- VERIFIED：互動終端機按 `Shift+Tab`，讀到的模式依 `plan`、`auto`、`default` 變化。
+- VERIFIED：`StatusLine` hook 有、沒有使用者狀態列指令時都畫得出接在後面的一行，使用者原本的色碼保留；hook 每秒重跑一次。
+- VERIFIED：git 在沒有任何 commit 的 repo 裡結束代碼是 128，仍印出兩個 git 目錄。
+
+真機檢查（2026-12-23，Tom 的終端機，本機 `--plugin-dir` 載入 0.7.0，Claude Code 2.1.357）。Tom 看過下面四項，回報沒有問題；沒有留截圖，也沒有記各項的細節：
+
+- 收起行的顏色。
+- 按 `Shift+Tab` 後第二頁的權限模式。
+- 拉窄視窗時的截斷。
+- 面板收起時的授權對話框，彩色行與純文字狀態。
+
+這次檢查之後又改了清除純文字狀態的時機（改成畫彩色行的當下清掉，不等下一個 tick），第四項看的是改之前的行為。
+
+NOT VERIFIED：
+
+- 從 marketplace 安裝後的行為。
+- 面板收起時跳出的是提問對話框（不是授權對話框）時，彩色行和純文字狀態會不會同時出現。
+- 原生 Windows：路徑格式只用測試輸入驗證過。
+- 在 `StatusLine` render hook 裡呼叫 `$.ui.status` 清除，真實引擎是否生效。下一個 tick 會在畫面 hook 之外再清一次，所以被默默忽略時最多重疊約 1 秒；這兩次清除都還沒在真機驗證。
+- Team 或 Enterprise、且有 managed settings 的機器上，`$.state.get` 與 `StatusLine` hook 是否可用。

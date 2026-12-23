@@ -7,8 +7,10 @@ import {colorFor} from './theme.js';
 import {VERSION} from './meta.js';
 import {entryFromAppend, OBSERVED_DOORS, SUMMARY_DOORS} from './inputs.js';
 import {buildTeamsLink, composeMessage, parseRecipient, recipientStatus, SETUP_STEPS, SETUP_HEADLINE, SETUP_COPY_HINT} from './feedback.js';
-import {GIT_ARGS, GIT_TIMEOUT_MS, FAILED_READ, parseWorktree, worktreeView} from './worktree.js';
+import {GIT_ARGS, GIT_TIMEOUT_MS, FAILED_READ, parseWorktree, worktreeView, rowBranch} from './worktree.js';
 import {noteEnded, agentsView} from './agents.js';
+import {EMPTY_TOKENS, addUsage} from './usage.js';
+import {statusSegments, segmentsAnsi, segmentsText} from './statusline.js';
 import {createNotes, keyFor, beginRead, loaded, loadFailed, edit, nextSave, saveStarted, saveSettled, switchKey, NOTE_LIMIT} from './notes.js';
 
 let state = createState(UNKNOWN_SESSION);
@@ -21,8 +23,14 @@ let closed = false;
 let collapsed = false;
 // Which page the panel shows (1 to 3). Like collapsed, it survives /clear and resume; only a reload returns it to page one.
 let page = 1;
-// Dock only: the dock cannot shrink, so folding it closes the pane and pins a status line instead.
+// Dock only: the dock cannot shrink, so folding it closes the pane and draws a one-line row in the status line instead.
 let parked = false;
+// Tick counts that decide between the coloured row and the plain-text stand-in; see syncParkedStatus.
+let parkedTick = 0;
+let rowDrawnTick = -Infinity;
+let statusPinned = false;
+// The tick on which the status line hook cleared the pinned text, until the next tick has cleared it once more.
+let clearedInDrawAt = null;
 let now = 0;
 let endingSessionId = null;
 let reconnecting = null;
@@ -49,9 +57,13 @@ let agentsStartedAt = null;
 let endedAt = new Map();
 // Memory only: whether the subagent rows are expanded. A reload collapses them again.
 let agentsExpanded = false;
-// Page two's read-only session facts. Model and usage are read every five ticks; effort is taken from turn.step.
-let session = {model:null, effort:null, rateLimits:null, skills:null, mcpTools:null};
+// Page two's read-only session facts. Model and usage are read every five ticks, the permission mode every tick;
+// effort and the token totals are taken from turn.step.
+let session = {model:null, effort:null, rateLimits:null, skills:null, mcpTools:null, mode:null, context:null, cost:null, tokens:EMPTY_TOKENS};
 let sessionInFlight = false;
+let modeInFlight = false;
+// Memory only, like agentsExpanded: the permission setting help starts closed.
+let permissionExpanded = false;
 let ticks = 0;
 // Quick Notes: the note on screen, and the directory read that picked its key. The key is the git common dir, so every
 // worktree of a repository shares one note; a directory outside git keys by its path.
@@ -64,30 +76,63 @@ const apply = event => {
   state = reduceState(state, event);
   if (event.type === 'session-reset') {
     feedback = closedFeedback();
-    // Effort belongs to the conversation that set it; the next main-loop request reports the new one.
-    session = {...session, effort:null};
+    // These belong to the conversation that set them; the next request and the next read report the new ones.
+    session = {...session, effort:null, context:null, cost:null, tokens:EMPTY_TOKENS};
   }
 };
 
 /** Keep observation failures from changing the caller's result. */
 function redraw($) {
   try { $.ui.invalidate('ui.render'); } catch {}
-  if (parked) pinStatus($);
+  if (parked) syncParkedStatus($);
 }
 
-/** The one-line stand-in for a parked pane: the wait when there is one, else the action. */
-function pinStatus($) {
+/** The values of the folded row, shared by the status line, the narrow folded pane and the plain-text stand-in. */
+function statusFacts() {
+  return {
+    waiting: state.waits.length ? collapsedLine(paneRows(state, now)).text : null,
+    model: session.model, effort: session.effort,
+    branch: rowBranch(worktreeRead, cwdNow), cwd: cwdNow,
+    percent: session.context?.percent ?? null,
+  };
+}
+
+/**
+ * While parked, exactly one of two forms is on screen. When the status line hook drew the row within the last tick, any
+ * pinned text is cleared. When it has not drawn for two ticks (no status line on this surface, managed settings, or no
+ * spare row) the same fields are pinned as plain text.
+ */
+function syncParkedStatus($) {
   try {
-    const line = collapsedLine(paneRows(state, now));
-    // No plugin name here: the host prefixes the line with it.
-    $.ui.status(`${line.label}：${line.text}（輸入 /attention 展開）`);
+    // A clear made while drawing returns nothing, so an engine that ignored it would leave both forms on screen.
+    if (clearedInDrawAt !== null && ticks > clearedInDrawAt) {
+      clearedInDrawAt = null;
+      if (!statusPinned) $.ui.status(undefined);
+    }
+    if (ticks - rowDrawnTick <= 1) clearPinned($);
+    else if (ticks - parkedTick >= 2) {
+      // No plugin name here: the host prefixes the line with it.
+      $.ui.status(segmentsText(statusSegments(statusFacts(), {hint:true})));
+      statusPinned = true;
+    }
   } catch { /* A failed status line must not disturb the caller. */ }
 }
 
-/** Close the pane like a native × (so updates do not reopen it) and leave the status line behind. */
+/** Removes the plain-text stand-in, if this mod pinned one. */
+function clearPinned($) {
+  if (!statusPinned) return;
+  try { $.ui.status(undefined); statusPinned = false; }
+  catch { /* The next tick tries again. */ }
+}
+
+/** Close the pane like a native × (so updates do not reopen it) and leave the one-line row behind. */
 async function park($) {
   parked = true;
-  pinStatus($);
+  clearedInDrawAt = null;
+  parkedTick = ticks;
+  rowDrawnTick = -Infinity;
+  void refreshSession($);
+  redraw($);
   try { await $.ui.close({id:'attention-mod'}); } catch { /* A refused close leaves the pane open beside the status. */ }
 }
 
@@ -182,6 +227,14 @@ async function branchRead($) {
  * only itself. A subagent call still unanswered after the git budget counts as unreadable, not as the last list.
  */
 async function refreshPanel($) {
+  if (!modeInFlight) {
+    modeInFlight = true;
+    let mode = null;
+    try { mode = (await $.state.get({plugin:'engine', key:'mode'})).value ?? null; }
+    catch { /* An unreadable mode shows as 未知 rather than the last one. */ }
+    session = {...session, mode};
+    modeInFlight = false;
+  }
   if (!cwdInFlight) {
     cwdInFlight = true;
     try {
@@ -216,14 +269,16 @@ async function refreshSession($) {
   if (sessionInFlight) return;
   sessionInFlight = true;
   try {
-    try { session = {...session, model: await $.session.model()}; }
+    // Await first, then merge: `{...session, x: await read}` copies session before the wait and would put back
+    // whatever changed meanwhile, such as the token totals.
+    try { const model = await $.session.model(); session = {...session, model}; }
     catch { /* Keep the last model. */ }
     try {
       const usage = await $.session.usage({breakdown:'summary'});
       const skills = usage.context?.breakdown?.skills;
       // One entry per MCP tool, not per server, so the row counts tools.
       const mcpTools = usage.context?.breakdown?.mcpTools;
-      session = {...session, rateLimits: usage.rateLimits, skills: skills ? {loaded: skills.includedSkills, total: skills.totalSkills} : null, mcpTools: Array.isArray(mcpTools) ? mcpTools.length : null};
+      session = {...session, context: usage.context ?? null, cost: usage.cost ?? null, rateLimits: usage.rateLimits, skills: skills ? {loaded: skills.includedSkills, total: skills.totalSkills} : null, mcpTools: Array.isArray(mcpTools) ? mcpTools.length : null};
     }
     catch { /* Keep the last usage reading. */ }
   } finally { sessionInFlight = false; }
@@ -484,16 +539,24 @@ export function register(on, options) {
     if (!e.agentId) { apply({type:'turn-start', at:now}); redraw($); void readBranch($); }
     return result;
   });
-  // A generator, the one form a streaming event loads in. Read-only: it forwards every chunk and records the effort.
+  // A generator, the one form a streaming event loads in. Read-only: it forwards every chunk and records effort and usage.
   on('turn.step', async function* ($, e, next) {
+    const startedIn = state.sessionId;
     const result = yield* next(e);
+    // Subagent requests count too. A reply that lands after a reset belongs to the conversation that ended, unless it
+    // started before the new one had an ID.
+    try {
+      const unbound = startedIn === UNKNOWN_SESSION || startedIn === BETWEEN_SESSIONS;
+      if (unbound || state.sessionId === startedIn) session = {...session, tokens:addUsage(session.tokens, result.usage)};
+    } catch { /* A count that cannot be added is skipped; the request and the rest of the observation go on. */ }
     // A model without effort leaves it out, which the page reads as 未知; a subagent's request is not the session's.
     if (!e.agentId) session = {...session, effort: e.effort ?? null};
     return result;
   });
   on('turn.complete', async ($, e, next) => {
     const result = await next(e);
-    if (!e.agentId) { apply({type:'turn-end', at:now}); redraw($); }
+    // A branch switched during the turn would otherwise stay on screen until the next prompt.
+    if (!e.agentId) { apply({type:'turn-end', at:now}); redraw($); void readBranch($); }
     return result;
   });
   on('command.run', {command:'attention'}, async ($, e) => {
@@ -501,30 +564,54 @@ export function register(on, options) {
     // "/attention 2" picks a page; any other argument only opens the panel on the page it already shows.
     const next = pageFromArgs(e.args);
     if (next !== null) setPage($, next);
-    if (parked) { parked = false; try { $.ui.status(undefined); } catch {} }
+    if (parked) {
+      parked = false;
+      statusPinned = false;
+      try { $.ui.status(undefined); } catch {}
+      // Redraws the status line without the row.
+      redraw($);
+    }
     await $.ui.open({id:'attention-mod', title:`你到底在忙什麼 v${VERSION}`, rows:18, columns:48});
     return {};
   });
   on('ui.close', {id:'attention-mod'}, ($, e, next) => { closed = true; return next(e); });
+  // While parked, one coloured row goes under whatever the person's own status line printed.
+  on('ui.render', {component:'StatusLine'}, ($, e, next) => {
+    if (!parked) return next(e);
+    let text = null;
+    try {
+      const kept = (e.props.text ?? '').replace(/\n+$/, '');
+      const rows = kept ? kept.split('\n').length : 0;
+      if (rows + 1 <= e.props.maxRows) {
+        // The reset keeps a colour the person's script left open from bleeding into this row.
+        const row = '\u001b[0m' + segmentsAnsi(statusSegments(statusFacts(), {hint:true}));
+        text = kept ? `${kept}\n${row}` : row;
+      }
+    } catch { /* The person's status line is drawn unchanged. */ }
+    if (text === null) return next(e);
+    rowDrawnTick = ticks;
+    // Cleared here rather than on the next tick, so the two forms are not on screen together in between.
+    if (statusPinned) { clearPinned($); clearedInDrawAt = ticks; }
+    return next({...e, props:{...e.props, text}});
+  });
   on('ui.render', {component:'AskUserQuestion'}, ($, e, next) => {
     if (state.activities.some(a => a.id === e.requestId)) apply({type:'wait-start', id:e.requestId, kind:'question', at:now});
     return next(e);
   });
   on('ui.render', {component:'Pane', requestId:'attention-mod'}, ($, e) => {
     const els = $.ui.resolve(e);
-    const view = paneRows(state, now, {worktree:worktreeView(worktreeRead, cwdNow), agents:agentsView(agentsRead, now, endedAt), agentsExpanded, session});
+    // Page two keeps the directory rows when a read fails, so what is missing reads as 未知 instead of vanishing.
+    const worktree = worktreeView(worktreeRead, cwdNow) ?? {path:cwdNow ?? '未知', branch:'未知'};
+    const view = paneRows(state, now, {worktree, agents:agentsView(agentsRead, now, endedAt), agentsExpanded, permissionExpanded, session});
     // Only the dock reliably has the height for bordered sections; any other placement keeps the compact layout.
     const dock = e.props.placement === 'dock';
     // The dock's height belongs to the host, so folding it would only leave a tall empty frame.
-    const header = drawHeader(view, els, dock ? () => park($) : () => { collapsed = !collapsed; redraw($); }, e.props.placement);
-    if (collapsed && !dock) {
-      const line = collapsedLine(view);
-      return els.Box({flexDirection:'column', children:[header, labelled(els.Text, line, line.tone, 'truncate')]});
-    }
+    const header = drawHeader(view, els, dock ? () => park($) : () => { collapsed = !collapsed; if (collapsed) void refreshSession($); redraw($); }, e.props.placement);
+    if (collapsed && !dock) return els.Box({flexDirection:'column', children:[header, drawFoldedRow(els)]});
     // The tab strip sits under the title in every expanded layout; each page then draws only its own sections.
     const head = [header, drawTabs(els, page, n => setPage($, n))];
     const pageView = {...view, sections: pageSections(view, page)};
-    const body = dock ? drawDock($, pageView, els, head, page !== 2) : page === 1 ? drawInline(pageView, els, e.props.bodyColumns, head) : drawInlineSections(pageView, els, e.props.bodyColumns, head);
+    const body = dock ? drawDock($, pageView, els, head, page !== 2) : page === 1 ? drawInline(pageView, els, e.props.bodyColumns, head) : drawInlineSections($, pageView, els, e.props.bodyColumns, head);
     // The feedback form sits at the foot of page two; Quick Notes fills page three.
     const foot = page === 3 ? drawNotes($, els) : page === 2 ? drawFeedback($, els) : [];
     return els.Box({flexDirection:'column', children:[...body, ...foot]});
@@ -592,6 +679,17 @@ function drawFeedback($, {Box, Text, Button, Input, Link}) {
   ]})];
 }
 
+/** The status line's fields as coloured text, for a pane folded in place. No hint: the expand button is beside it. */
+function drawFoldedRow({Text}) {
+  const segments = statusSegments(statusFacts(), {hint:false});
+  if (!segments.length) return Text({dimColor:true, wrap:'truncate', children:'讀取中…'});
+  return Text({wrap:'truncate', children:segments.flatMap((segment, index) => [
+    ...(index ? [Text({dimColor:true, children:' | '})] : []),
+    Text({color:colorFor(segment.tone), bold:segment.bold, children:segment.text}),
+    ...(segment.note ? [Text({dimColor:true, children:` (${segment.note})`})] : []),
+  ])});
+}
+
 /** A dot then a coloured bold label, shared by both layouts so "● 動作：正在執行" reads the same. */
 function labelled(Text, row, tone, wrap = 'wrap') {
   return Text({wrap, children:[
@@ -627,17 +725,28 @@ function drawTabs({Box, Button}, current, choose) {
 function drawDock($, view, {Box, Text, Button}, head, titled = true) {
   // A lone dock pane gets no tab strip, so the frame shows no title; the body carries it instead.
   return [...head, ...view.sections.map(section => Box({flexDirection:'column', borderStyle:'round', borderColor:colorFor(section.tone), paddingX:1, children:[
-    ...(titled || section.meta || section.expandable ? [Box({flexDirection:'row', justifyContent:'space-between', children:[
+    ...(titled || section.meta ? [Box({flexDirection:'row', justifyContent:'space-between', children:[
       // No brackets: the host's Button draws "[ label ]", so only things you can press may wear them.
       ...(titled ? [Text({bold:true, color:colorFor(section.tone), wrap:'truncate', children:section.label})] : []),
       ...(section.meta ? [Text({dimColor:true, wrap:'truncate', children:section.meta})] : []),
-      ...(section.expandable ? [Button({key:'toggle-agents', label:agentsExpanded ? '收起子代理' : '展開子代理', onPress:() => { agentsExpanded = !agentsExpanded; redraw($); }})] : []),
+      ...(titled && section.toggle ? [toggleButton($, Button, section.toggle)] : []),
     ]})] : []),
     ...(section.id === 'inputs'
       ? (section.empty ? [Text({dimColor:true, wrap:'truncate', children:section.empty})] : inputRowNodes(section.rows, {Box, Text}, 0))
       : section.rows.map(row => labelled(Text, row, section.tone))),
     ...section.notes.map(note => Text({wrap:'wrap', color:colorFor(note.tone), dimColor:note.tone === 'muted', children:note.text})),
+    // With no title row, the button follows what it expands.
+    ...(!titled && section.toggle ? [toggleButton($, Button, section.toggle)] : []),
   ]}))];
+}
+
+/** The button a section carries to show or hide its extra lines. */
+function toggleButton($, Button, {id, expanded, open, close}) {
+  return Button({key:`toggle-${id}`, label:expanded ? close : open, onPress:() => {
+    if (id === 'agents') agentsExpanded = !agentsExpanded;
+    else permissionExpanded = !permissionExpanded;
+    redraw($);
+  }});
 }
 
 /** The 0.2.0 flat rows with colour added; used wherever height is scarce. */
@@ -658,7 +767,7 @@ function drawInline(view, els, bodyColumns, head) {
 }
 
 /** Pages two and three in the flat layout: each section's rows in order, with no heading; each row's own label says what it is. */
-function drawInlineSections(view, els, bodyColumns, head) {
+function drawInlineSections($, view, els, bodyColumns, head) {
   const {Text} = els;
   return [
     ...head,
@@ -666,6 +775,7 @@ function drawInlineSections(view, els, bodyColumns, head) {
     ...view.sections.flatMap(section => [
       ...section.rows.map(row => labelled(Text, row, section.tone)),
       ...section.notes.map(note => Text({wrap:'wrap', color:colorFor(note.tone), dimColor:note.tone === 'muted', children:note.text})),
+      ...(section.toggle ? [toggleButton($, els.Button, section.toggle)] : []),
     ]),
   ];
 }

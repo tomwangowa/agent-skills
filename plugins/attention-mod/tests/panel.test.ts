@@ -19,19 +19,35 @@ test('a linked worktree shows its path and branch, read with the one allowed git
   await h.clock.advance(1000);
   // Task 4: the worktree row moved to page two, so this test now turns there first.
   const shown=await renderedText(await onPageTwo(await $.ui.mount(paneTarget())));
-  // Page two has no "工作樹" heading any more; the path row carries the section.
-  expect(shown).toContain('路徑：');
+  // Page two has no "工作樹" heading any more; the directory row carries the section.
+  expect(shown).toContain('工作目錄：');
   expect(shown).toContain(CWD);
   expect(shown).toContain('feat/x');
   expect(calls[0].argv).toEqual(GIT_ARGS);
   expect(calls[0].init).toMatchObject({cwd:CWD,timeoutMs:2000});
 });
 
-test('the main checkout shows no worktree row',async($,on)=>{
+test('the main checkout shows its directory and branch too',async($,on)=>{
   const h=host(on,{cwd:()=>CWD,git:()=>({exitCode:0,stdout:'/repo/.git\n/repo/.git\nmain\n',stderr:''})});
   await begin($);
   await h.clock.advance(1000);
-  expect(await renderedText(await onPageTwo(await $.ui.mount(paneTarget())))).not.toContain('工作樹');
+  const shown=await renderedText(await onPageTwo(await $.ui.mount(paneTarget())));
+  expect(shown).toContain(CWD);
+  expect(shown).toContain('分支：main');
+});
+
+test('a turn that ends in the main loop reads the branch again, a subagent turn does not',async($,on)=>{
+  let reads=0;
+  const h=host(on,{cwd:()=>CWD,git:()=>{ reads+=1; return linked('feat/x'); }});
+  await begin($);
+  await h.clock.advance(1000);
+  const before=reads;
+  await $.turn.complete({turnId:'turn-one',answer:'done'});
+  await h.clock.advance(1000);
+  expect(reads).toBe(before+1);
+  await $.turn.complete({turnId:'turn-two',answer:'done',agentId:'sub-one'});
+  await h.clock.advance(1000);
+  expect(reads).toBe(before+1);
 });
 
 test('a git read that throws keeps the path and marks the branch unreadable',async($,on)=>{
@@ -163,14 +179,14 @@ test('a subagent tool call leaves the action row alone',async($,on)=>{
   await call;
 });
 
-test('without git or subagent answers, the worktree and subagent rows stay hidden',async($,on)=>{
+test('outside git the directory is still shown, and the subagent row stays hidden without an answer',async($,on)=>{
   const h=host(on);
   await begin($);
   await h.clock.advance(1000);
   const pane=await $.ui.mount(paneTarget());
   expect(await renderedText(pane)).not.toContain('子代理');
   await pane.press({key:'page-2'});
-  expect(await renderedText(pane)).not.toContain('工作樹');
+  expect(await renderedText(pane)).toContain('不是 git 資料夾');
 });
 
 /** The key of every Button in a drawn pane, in tree order. */
@@ -282,7 +298,7 @@ test('the command argument picks the page: 2 turns to the worktree page, 9 chang
   await first.unmount();
   await $.command.run({command:'attention',args:'2',origin:{kind:'composer'}});
   const shown=await renderedText(await $.ui.mount(paneTarget('terminal','inline')));
-  expect(shown).toContain('路徑：');
+  expect(shown).toContain('工作目錄：');
   expect(shown).not.toContain('摘要');
 });
 
@@ -304,7 +320,7 @@ test('two tabs carry the digit hotkeys in order, Quick Notes has none, and the c
 });
 
 // The three groups on page two are told apart by their row labels, so the headings are gone.
-const PAGE_TWO_GROUPS=['工作樹','模型','額度與載入'];
+const PAGE_TWO_GROUPS=['工作樹','模型','權限','用量','額度與載入'];
 const headingsOf=async pane=>{
   const found=[];
   const walk=node=>{
@@ -325,10 +341,10 @@ test('page two draws its groups without headings, and each row keeps its own lab
   const pane=await onPageTwo(await $.ui.mount(paneTarget('terminal','inline')));
   expect(await headingsOf(pane)).toEqual([]);
   const shown=await renderedText(pane);
-  for(const label of ['路徑：','分支：','模型：','已載入 skill：']) expect(shown).toContain(label);
+  for(const label of ['工作目錄：','分支：','模型：','已載入 skill：']) expect(shown).toContain(label);
 });
 
-test('dock page two draws its three bordered groups without headings',async($,on)=>{
+test('dock page two draws its five bordered groups without headings',async($,on)=>{
   const h=host(on,{cwd:()=>CWD,git:()=>linked('feat/x')});
   await begin($);
   await h.clock.advance(1000);
@@ -337,8 +353,8 @@ test('dock page two draws its three bordered groups without headings',async($,on
   const borders=[];
   const walk=node=>{ if(node && typeof node==='object'){ if(node.props?.borderStyle) borders.push(node.props.borderStyle); (node.children??[]).forEach(walk); } };
   walk(await pane.drawn());
-  expect(borders).toEqual(['round','round','round']);
-  expect(await renderedText(pane)).toContain('路徑：');
+  expect(borders).toEqual(['round','round','round','round','round']);
+  expect(await renderedText(pane)).toContain('工作目錄：');
 });
 
 test('the feedback form is on page two only, and its input takes no automatic focus',async($,on)=>{
@@ -362,4 +378,252 @@ test('the page survives a session clear, as the fold does',async($,on)=>{
   await $.session.end({reason:'clear',sessionId:'session-one',resume:{}});
   const labels=(await nodesOf(pane,'Button')).filter(b=>b.props.hotkey).map(b=>b.props.label);
   expect(labels).toEqual(['即時','● 更多']);
+});
+
+const usageOf=(input,output,read,write)=>({input_tokens:input,output_tokens:output,cache_read_input_tokens:read,cache_creation_input_tokens:write,model:'m'});
+const oneStep=async($,agentId)=>{
+  const step=$.turn.step({turnId:'turn-one',index:0,model:'haiku',messageCount:1,...(agentId?{agentId}:{})});
+  for await (const chunk of step) void chunk;
+  return step.result;
+};
+const clear=async($,h)=>{
+  await $.session.end({reason:'clear',sessionId:'session-one',resume:{}});
+  h.setSession('session-two');
+  await h.clock.advance(1000);
+};
+
+test('page two shows the mode with the Shift+Tab hint, and the setting help only when opened',async($,on)=>{
+  const h=host(on,{mode:'plan'});
+  await begin($);
+  await h.clock.advance(1000);
+  for(const placement of ['inline','dock']){
+    const pane=await onPageTwo(await $.ui.mount(paneTarget('terminal',placement)));
+    let shown=await renderedText(pane);
+    expect(shown).toContain('權限模式：plan');
+    expect(shown).toContain('Shift+Tab 切換');
+    expect(shown).not.toContain('permissions.defaultMode');
+    await pane.press({key:'toggle-permissionHelp'});
+    shown=await renderedText(pane);
+    expect(shown).toContain('permissions.defaultMode');
+    expect(shown).toContain('--permission-mode');
+    await pane.press({key:'toggle-permissionHelp'});
+    await pane.press({key:'page-1'});
+    await pane.unmount();
+  }
+});
+
+test('a failed mode read says unknown and leaves the other rows',async($,on)=>{
+  const h=host(on,{mode:()=>{ throw new Error('state read failed'); }});
+  await begin($);
+  await h.clock.advance(5000);
+  const shown=await renderedText(await onPageTwo(await $.ui.mount(paneTarget())));
+  expect(shown).toContain('權限模式：未知');
+  expect(shown).toContain('claude-haiku-5-5');
+});
+
+test('tokens add up across the main loop and subagents, and reset on clear',async($,on)=>{
+  const h=host(on,{step:()=>usageOf(1000,20,30000,400)});
+  await begin($);
+  await oneStep($);
+  await oneStep($,'sub-one');
+  const pane=await onPageTwo(await $.ui.mount(paneTarget()));
+  expect(await renderedText(pane)).toContain('輸入 2k、輸出 40、快取讀 60k、快取寫 800');
+  expect(await renderedText(pane)).toContain('面板載入、/clear 或 /resume 起累計');
+  await clear($,h);
+  expect(await renderedText(pane)).toContain('輸入 0、輸出 0、快取讀 0、快取寫 0');
+});
+
+test('a step that lands after a session reset is not counted',async($,on)=>{
+  const held=deferred(), entered=deferred();
+  const h=host(on,{step:async()=>{ entered.resolve(); await held.promise; return usageOf(5,5,5,5); }});
+  await begin($);
+  const step=oneStep($);
+  // The panel's hook has read the starting session once the request reaches the bottom of the chain.
+  await entered.promise;
+  await clear($,h);
+  held.resolve();
+  await step;
+  expect(await renderedText(await onPageTwo(await $.ui.mount(paneTarget())))).toContain('輸入 0、輸出 0');
+});
+
+test('the first step after /clear is counted even before the new id is bound',async($,on)=>{
+  const held=deferred(), entered=deferred();
+  const h=host(on,{step:async()=>{ entered.resolve(); await held.promise; return usageOf(5,6,7,8); }});
+  await begin($);
+  await $.session.end({reason:'clear',sessionId:'session-one',resume:{}});
+  const step=oneStep($);
+  await entered.promise;
+  h.setSession('session-two');
+  await h.clock.advance(1000);
+  held.resolve();
+  await step;
+  expect(await renderedText(await onPageTwo(await $.ui.mount(paneTarget())))).toContain('輸入 5、輸出 6、快取讀 7、快取寫 8');
+});
+
+test('an unreadable directory says unknown instead of dropping the section',async($,on)=>{
+  const h=host(on,{cwd:()=>{ throw new Error('cwd read failed'); }});
+  await begin($);
+  await h.clock.advance(1000);
+  const shown=await renderedText(await onPageTwo(await $.ui.mount(paneTarget())));
+  expect(shown).toContain('工作目錄：未知');
+  expect(shown).toContain('分支：未知');
+});
+
+test('context and cost come from session.usage',async($,on)=>{
+  const h=host(on,{usage:{startedAt:0,context:{percent:12,tokens:24000,window:200000},rateLimits:[],cost:{usd:1.234}}});
+  await begin($);
+  await h.clock.advance(5000);
+  const shown=await renderedText(await onPageTwo(await $.ui.mount(paneTarget())));
+  expect(shown).toContain('Context：12%（24k / 200k）');
+  expect(shown).toContain('花費：$1.23');
+});
+
+test('a slow model read does not undo the tokens counted while it was open',async($,on)=>{
+  const held=deferred();
+  const h=host(on,{sessionModel:async()=>{ await held.promise; return 'claude-slow'; },step:()=>usageOf(9,9,9,9)});
+  await begin($);
+  await h.clock.advance(5000);
+  await oneStep($);
+  held.resolve();
+  await h.clock.advance(1000);
+  const shown=await renderedText(await onPageTwo(await $.ui.mount(paneTarget())));
+  expect(shown).toContain('claude-slow');
+  expect(shown).toContain('輸入 9、輸出 9');
+});
+
+const statusTarget=(text,maxRows=5)=>({plugin:'attention-mod',surface:'terminal',component:'StatusLine',requestId:'status',props:{text,isManaged:false,isWorking:false,maxRows,columns:120}});
+/** A started panel whose values are all read, then folded in the dock. */
+const parkedPanel=async($,on,options={})=>{
+  const h=host(on,{cwd:()=>CWD,git:()=>linked('feat/x'),...options});
+  await begin($);
+  await h.clock.advance(5000);
+  const pane=await $.ui.mount(paneTarget());
+  await pane.press({key:'toggle-collapse'});
+  return {h,pane};
+};
+const plain=text=>text.replace(/\u001b\[[0-9;]*m/g,'');
+
+test('parked: the row is appended under the line the person already has',async($,on)=>{
+  const {h}=await parkedPanel($,on);
+  await $.ui.mount(statusTarget('mine \u001b[32mgreen\n\n'));
+  const drawn=h.record.statusLines.at(-1);
+  expect(drawn.startsWith('mine \u001b[32mgreen\n\u001b[0m')).toBe(true);
+  expect(drawn.split('\n').length).toBe(2);
+  expect(plain(drawn.split('\n')[1])).toBe('claude-haiku-5-5 | feat/x | feat-x | /attention 打開面板');
+  expect(drawn).toContain('\u001b[36mclaude-haiku-5-5\u001b[0m');
+});
+
+test('parked with no status line: the row stands alone',async($,on)=>{
+  const {h}=await parkedPanel($,on);
+  await $.ui.mount(statusTarget(null));
+  expect(h.record.statusLines.at(-1).split('\n').length).toBe(1);
+  expect(plain(h.record.statusLines.at(-1))).toContain('/attention 打開面板');
+});
+
+test('not parked: the status line is untouched',async($,on)=>{
+  const h=host(on);
+  await begin($);
+  await $.ui.mount(statusTarget('mine'));
+  await $.ui.mount({...statusTarget(null),requestId:'status-two'});
+  // The kit may draw a site more than once; whatever it drew must be what the engine was given.
+  expect([...new Set(h.record.statusLines)]).toEqual(['mine',null]);
+});
+
+test('parked and never asked for a status line: plain text is pinned after two ticks',async($,on)=>{
+  const {h}=await parkedPanel($,on);
+  await h.clock.advance(1000);
+  expect(h.record.statuses).toEqual([]);
+  await h.clock.advance(1000);
+  expect(h.record.statuses.at(-1)).toBe('claude-haiku-5-5 | feat/x | feat-x | /attention 打開面板');
+});
+
+test('no room: the two-line status stays as it was and plain text is pinned',async($,on)=>{
+  const {h}=await parkedPanel($,on);
+  await $.ui.mount(statusTarget('a\nb',2));
+  await h.clock.advance(2000);
+  expect(h.record.statusLines.at(-1)).toBe('a\nb');
+  expect(h.record.statuses.at(-1)).toContain('/attention 打開面板');
+});
+
+test('the coloured row and the pinned text are never both on screen',async($,on)=>{
+  const {h}=await parkedPanel($,on);
+  await h.clock.advance(2000);
+  expect(h.record.statuses.at(-1)).toContain('/attention');
+  const status=await $.ui.mount(statusTarget('mine'));
+  await h.clock.advance(1000);
+  await status.drawn();
+  expect(h.record.statuses.at(-1)).toBeUndefined();
+  await h.clock.advance(3000);
+  await status.drawn();
+  expect(h.record.statuses.at(-1)).toBeUndefined();
+});
+
+test('/attention leaves neither the row nor the pinned text behind',async($,on)=>{
+  const {h}=await parkedPanel($,on);
+  const status=await $.ui.mount(statusTarget('mine'));
+  await status.unmount();
+  await h.clock.advance(3000);
+  expect(h.record.statuses.at(-1)).toContain('/attention');
+  await $.command.run({command:'attention',args:'',origin:{kind:'composer'}});
+  expect(h.record.statuses.at(-1)).toBeUndefined();
+  await $.ui.mount({...statusTarget('mine'),requestId:'status-two'});
+  expect(h.record.statusLines.at(-1)).toBe('mine');
+});
+
+test('folding reads the session values at once instead of waiting for the fifth tick',async($,on)=>{
+  const h=host(on,{cwd:()=>CWD});
+  await begin($);
+  await h.clock.advance(1000);
+  const pane=await $.ui.mount(paneTarget('terminal','inline'));
+  await pane.press({key:'toggle-collapse'});
+  await h.clock.advance(1000);
+  expect(await renderedText(pane)).toContain('claude-haiku-5-5');
+});
+
+test('inline collapsed draws the coloured fields without the hint',async($,on)=>{
+  const h=host(on,{cwd:()=>CWD,git:()=>linked('feat/x'),usage:{startedAt:0,context:{percent:85,tokens:1,window:2},rateLimits:[]}});
+  await begin($);
+  await h.clock.advance(5000);
+  const pane=await $.ui.mount(paneTarget('terminal','inline'));
+  await pane.press({key:'toggle-collapse'});
+  const colours={};
+  const walk=node=>{ if(node && typeof node==='object'){ const kids=node.children??[]; if(node.type==='Text' && kids.length===1 && typeof kids[0]==='string') colours[kids[0]]=node.props?.color; kids.forEach(walk); } };
+  walk(await pane.drawn());
+  expect(colours['claude-haiku-5-5']).toBe('cyan');
+  expect(colours['feat/x']).toBe('magenta');
+  expect(colours['ctx 85%']).toBe('red');
+  expect(await renderedText(pane)).not.toContain('/attention');
+});
+
+test('the pinned text is cleared the moment the row is drawn, not on the next tick',async($,on)=>{
+  const {h}=await parkedPanel($,on);
+  await h.clock.advance(2000);
+  expect(h.record.statuses.at(-1)).toContain('/attention');
+  await $.ui.mount(statusTarget('mine'));
+  expect(h.record.statuses.at(-1)).toBeUndefined();
+});
+
+test('a usage that cannot be read does not stop the rest of the step observation',async($,on)=>{
+  // Adding a BigInt to a number throws, so this usage makes the token count fail inside the hook.
+  host(on,{step:()=>({input_tokens:1n})});
+  await begin($);
+  const step=$.turn.step({turnId:'turn-one',index:0,model:'haiku',messageCount:1,effort:'high'});
+  for await (const chunk of step) void chunk;
+  await step.result;
+  expect(await renderedText(await onPageTwo(await $.ui.mount(paneTarget())))).toContain('努力程度：high');
+});
+
+test('the pinned text is cleared once more on the next tick, in case the clear made while drawing was ignored',async($,on)=>{
+  const {h}=await parkedPanel($,on);
+  await h.clock.advance(2000);
+  const clears=()=>h.record.statuses.filter(text=>text===undefined).length;
+  expect(clears()).toBe(0);
+  const status=await $.ui.mount(statusTarget('mine'));
+  expect(clears()).toBe(1);
+  await h.clock.advance(1000);
+  await status.drawn();
+  expect(clears()).toBe(2);
+  await h.clock.advance(1000);
+  await status.drawn();
+  expect(clears()).toBe(2);
 });

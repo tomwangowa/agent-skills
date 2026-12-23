@@ -1,3 +1,4 @@
+import {EMPTY_TOKENS, formatContext, formatTokens, modeLabel, PERMISSION_HELP} from './usage.js';
 import {VERSION} from './meta.js';
 
 /** Local wall-clock HH:MM for a clock reading in milliseconds; follows the host time zone. */
@@ -52,11 +53,11 @@ export function actionDot(state) {
 }
 
 /**
- * Observed state as sections; tones stay semantic so each layout picks its own colours. The worktree and subagent
- * sections appear only when the caller passes something for them, so a read that is not available keeps the 0.2.0 layout.
+ * Observed state as sections; tones stay semantic so each layout picks its own colours. The worktree, subagent and
+ * session sections appear only when the caller passes something for them.
  */
 export function paneRows(state, now, extras = {}) {
-  const {worktree = null, agents = null, agentsExpanded = false, session = null} = extras;
+  const {worktree = null, agents = null, agentsExpanded = false, permissionExpanded = false, session = null} = extras;
   const summary = state.summary;
   const active = state.activities;
   let action = state.turnStatus === 'ended' ? '本回合已結束' : state.turnStatus === 'active' ? '本回合進行中，尚無執行中工具' : '尚未觀測到工作動作';
@@ -67,9 +68,9 @@ export function paneRows(state, now, extras = {}) {
   if (summary && state.summaryRevision !== state.revision) notes.push({text:'有新活動，摘要待更新', tone:'muted'});
   if (state.summaryError) notes.push({text:'摘要更新失敗', tone:'danger'});
   const inputs = inputRows(state);
-  const worktreeSection = worktree ? [{id:'worktree', label:'工作樹', tone:'muted', meta:null, notes:[], rows:[{label:'路徑', text:worktree.path}, {label:'分支', text:worktree.branch}]}] : [];
+  const worktreeSection = worktree ? [{id:'worktree', label:'工作樹', tone:'muted', meta:null, notes:[], rows:[{label:'工作目錄', text:worktree.path}, {label:'分支', text:worktree.branch}]}] : [];
   const agentsSection = agents ? [agentsSectionOf(agents, agentsExpanded)] : [];
-  const sessionSections = session ? sessionSectionsOf(session) : [];
+  const sessionSections = session ? sessionSectionsOf(session, permissionExpanded) : [];
   return {title:`你到底在忙什麼？ v${VERSION}`, sections:[
     ...worktreeSection,
     {id:'summary', label:'摘要', tone:'accent', meta:state.snapshotAt === null ? null : `脈絡與證據更新：${formatElapsed(seconds(now, state.snapshotAt))}前`, notes, rows:[
@@ -89,8 +90,11 @@ export function paneRows(state, now, extras = {}) {
 
 const WINDOW_LABELS = {five_hour: '5 小時', seven_day: '7 天'};
 
-/** The model, effort and usage sections. Only drawn when the caller passes session reads; an unknown value says 未知 or 尚無讀數. */
-function sessionSectionsOf({model, effort, rateLimits, skills, mcpTools}) {
+/**
+ * The model, permission, token and quota sections. Only drawn when the caller passes session reads; an unknown value
+ * says 未知 or 尚無讀數.
+ */
+function sessionSectionsOf({model, effort, rateLimits, skills, mcpTools, mode = null, context = null, cost = null, tokens = EMPTY_TOKENS}, permissionExpanded) {
   const modelSection = {id:'model', label:'模型', tone:'muted', meta:null, notes:[], rows:[
     {label:'模型', text:model ?? '未知'},
     {label:'努力程度', text:effort == null ? '未知' : String(effort)},
@@ -103,11 +107,22 @@ function sessionSectionsOf({model, effort, rateLimits, skills, mcpTools}) {
     {label:'已載入 skill', text:skills ? `${skills.loaded} / ${skills.total}` : '未知'},
     {label:'MCP 工具', text:mcpTools == null ? '未知' : `${mcpTools} 個`},
   ]};
-  return [modelSection, usageSection];
+  const permissionSection = {id:'permission', label:'權限', tone:'muted', meta:null,
+    rows:[{label:'權限模式', text:modeLabel(mode)}],
+    notes:['Shift+Tab 切換', ...(permissionExpanded ? PERMISSION_HELP : [])].map(text => ({text, tone:'muted'})),
+    toggle:{id:'permissionHelp', expanded:permissionExpanded, open:'設定方式', close:'收起設定方式'}};
+  const tokenSection = {id:'tokens', label:'用量', tone:'muted', meta:null,
+    rows:[
+      {label:'Context', text:formatContext(context)},
+      {label:'Token', text:`輸入 ${formatTokens(tokens.input)}、輸出 ${formatTokens(tokens.output)}、快取讀 ${formatTokens(tokens.cacheRead)}、快取寫 ${formatTokens(tokens.cacheWrite)}`},
+      {label:'花費', text:Number.isFinite(cost?.usd) ? `$${cost.usd.toFixed(2)}（整個對話的估計）` : '未知'},
+    ],
+    notes:[{text:'Token 是面板載入、/clear 或 /resume 起累計', tone:'muted'}]};
+  return [modelSection, permissionSection, tokenSection, usageSection];
 }
 
 /** Which sections each page draws, in page order. Page three draws its own input, so it has none here. */
-const PAGE_SECTIONS = {1: ['summary', 'live', 'agents', 'inputs'], 2: ['worktree', 'model', 'usage'], 3: []};
+const PAGE_SECTIONS = {1: ['summary', 'live', 'agents', 'inputs'], 2: ['worktree', 'model', 'permission', 'tokens', 'usage'], 3: []};
 
 /** The page a /attention argument names: only exactly 1, 2 or 3 once trimmed; anything else keeps the current page. */
 export function pageFromArgs(args) {
@@ -124,7 +139,7 @@ export function pageSections(view, page) {
 function agentsSectionOf(agents, expanded) {
   const summary = agents.failed ? '無法讀取' : `${agents.runningCount} 個執行中`;
   const rows = expanded && !agents.failed ? agents.rows.map(r => ({label:r.type, text:`${r.description}（${r.status}）`})) : [];
-  return {id:'agents', label:'子代理', tone:'muted', meta:null, expandable:true, summary, notes:[{text:`子代理：${summary}`, tone:'muted'}], rows};
+  return {id:'agents', label:'子代理', tone:'muted', meta:null, toggle:{id:'agents', expanded, open:'展開子代理', close:'收起子代理'}, summary, notes:[{text:`子代理：${summary}`, tone:'muted'}], rows};
 }
 
 /** A section by id, so layouts never depend on section order. */
@@ -133,8 +148,8 @@ export function sectionById(view, id) {
 }
 
 /**
- * The one status row a collapsed pane keeps: the pending wait when there is one, otherwise the
- * action. A collapsed pane that hid a waiting question would defeat what the pane is for.
+ * The pending wait when there is one, otherwise the action. The folded row takes its 需要你 text from here: a folded
+ * panel that hid a waiting question would defeat what the panel is for.
  */
 export function collapsedLine(view) {
   const live = sectionById(view, 'live');
