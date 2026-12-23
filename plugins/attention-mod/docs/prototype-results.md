@@ -163,3 +163,19 @@ NOT VERIFIED（尚未在真機驗證，不可講成已驗證）：
 - Team 或 Enterprise、且有 managed settings（sec-default）的機器上，`agent.list`、`process.run`、`session.cwd` 是否可用。不宣稱。
 - Claude Code 2.1.310 以下版本。最低版本依 2.1.310 型別檔定，沒有驗證更低的版本。
 - `--path-format=absolute` 在 git 2.31 以下的行為：只在本機 git 2.54 驗證過（主 checkout、主 checkout 子目錄、連結的工作樹、連結工作樹的子目錄、符號連結進入的子目錄，目錄都是絕對路徑）。舊版 git 若不套用此旗標，目錄會是相對路徑，面板顯示「無法讀取」，但實際行為未在舊版 git 上確認。
+
+## 收起行與第二頁（0.7.0）
+
+試驗（2026-12-23，Claude Code 2.1.357，本機 `--plugin-dir` 的試驗 Mod）：
+
+- VERIFIED：`claude -p` 在 plan、acceptEdits、bypassPermissions 下，`$.state.get` 讀到對應的權限模式，沒有送出模型請求。
+- VERIFIED：互動終端機按 `Shift+Tab`，讀到的模式依 `plan`、`auto`、`default` 變化。
+- VERIFIED：`StatusLine` hook 有、沒有使用者狀態列指令時都畫得出接在後面的一行，使用者原本的色碼保留；hook 每秒重跑一次。
+- VERIFIED：git 在沒有任何 commit 的 repo 裡結束代碼是 128，仍印出兩個 git 目錄。
+
+NOT VERIFIED（0.7.0 本身尚未在真機驗證）：
+
+- 真實終端機裡收起行的外觀與窄視窗的截斷。
+- 面板收起時跳出提問或授權對話框，彩色行和純文字狀態會不會同時出現。
+- 從 marketplace 安裝後的行為。
+- Team 或 Enterprise、且有 managed settings 的機器上，`$.state.get` 與 `StatusLine` hook 是否可用。
