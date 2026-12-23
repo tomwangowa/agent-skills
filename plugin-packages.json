@@ -445,7 +445,7 @@
     {
       "name": "skill-toolbox",
       "display_name": "Towa: Skill Toolbox",
-      "version": "0.1.8",
+      "version": "0.1.9",
       "skills": [
         "skill-auditor",
         "skill-router",

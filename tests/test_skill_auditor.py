@@ -82,6 +82,18 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(summary['Important'], '2')  # shebang + set -e
         self.assertEqual(summary['Readiness'], 'Conditional')
 
+    def test_output_without_a_value_fails_before_auditing(self):
+        skill = self.pure()
+        env = dict(os.environ, HOME=str(self.root))
+        for flag in ('-o', '--output'):
+            with self.subTest(flag=flag):
+                result = subprocess.run(['bash', str(AUDIT), str(skill), flag],
+                                        capture_output=True, text=True, env=env, timeout=60)
+                # bash 3.2 exited 0 here; newer bash exits 1 by itself, so check the message too.
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f'{flag} requires a file path', result.stdout)
+                self.assertNotIn('Report saved to:', result.stdout)
+
     def test_listing_text_over_500_characters_is_important(self):
         skill = self.pure(description='Use when ' + 'x' * 300 + '.', extra='when_to_use: ' + 'y' * 200 + '\n')
         _, summary, report = self.audit(skill)

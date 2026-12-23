@@ -53,7 +53,7 @@
       "skill-sync",
       "claude-workflow-designer"
     ],
-    "version": "0.1.8"
+    "version": "0.1.9"
   },
   "resources": {
     "claude-workflow-designer/SKILL.md": "7223029f9c2cf8dc8ad3d2e2f3fbfb4f2c9033ad80484e2f3c6b9d8f38ba6c23",
@@ -65,10 +65,10 @@
     "docs/plugins/team-instructions.md": "ae64c5535cbbefc4157477330eb2fff15e9185ac30f980a7913a3a6b96abd1a0",
     "runtime/agent_skills_runtime/__init__.py": "8f2d6d55ca37334c64a3e9f7e64ecf0bd7aa791a485cda6c90f8d8272d44d6fd",
     "runtime/agent_skills_runtime/policy.py": "608b32a8e7992a9d6b944df5a688214f63c9eb1c3e94339d945c8e74dc6b7d81",
-    "skill-auditor/README.md": "061e575e91a9dca9a750d5f8ff838e9d89a0cf5cd7dad4e2d79a2fc1e4d15f90",
-    "skill-auditor/SKILL.md": "a45d985f0ef5711f35a8c9dabac4b88398667942acc25b961b85d5ad64822c87",
+    "skill-auditor/README.md": "fbd556d93c7e27be05e28e781c246ab3f510acf5c6c891e6524bee211299a079",
+    "skill-auditor/SKILL.md": "897770600c2272663f0e5bd5918d19015c0eefa13bbcf1b907d0f6b68e672f82",
     "skill-auditor/examples/README.md": "31fdca31b1e765b1cd831df3942ddb4af91f5744713d4c00745b18bbbe9155c8",
-    "skill-auditor/scripts/audit_skill.sh": "d99b286e1ec1a217e7a75334728e265cac2aa79c2f499f566b3f86ec15760399",
+    "skill-auditor/scripts/audit_skill.sh": "b732cb7703bb25f2e8c1820b6bc7008d918975eeedb85af7cf247129b90fe2f2",
     "skill-router/SKILL.md": "6480a4ec73e72f0f4b35a08df39d1c7e4825d0b19ecb1963642e164e77e84868",
     "skill-router/agents/openai.yaml": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "skill-router/scripts/superpowers_fallback_hook.py": "000b9f68699eac194a184544e38a37fcc927c95d535301d8fe0ede73fc80a0ce",

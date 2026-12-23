@@ -36,9 +36,8 @@ Use the absolute script path; the working directory is usually the user's
 project. The script replaces an existing file at the output path, so pick a new
 name to keep an earlier report. Judge a run by its output, not by the exit code
 alone: its findings are valid only when this run printed `Report saved to:`. A run
-that stops before that line can leave an older report at the path, and `--output`
-with no value exits 0 without auditing. With that line, exit code 1 means at
-least one Critical finding.
+that stops before that line can leave an older or incomplete report at the path.
+With that line, exit code 1 means at least one Critical finding.
 
 The script classifies the skill first:
 
