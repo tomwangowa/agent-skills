@@ -254,7 +254,7 @@ The default trigger invokes `code-review-claude` in Claude Code or `code-review-
 - Language-specific checklist hits (Python / Shell / JS / TS / Java / PHP)
 - **Adversarial quick check** — Assumption exposed / Mirror test / Suppression / What breaks this?
 - **Assumptions Identified** — unvalidated contracts the code relies on
-- **Refactored Patch** (optional, emitted when the diff is ≤ ~200 lines)
+- **Refactored Patch** (optional; Claude Code emits it when the reviewed content is ≤ ~200 lines or ≤ 3 files)
 
 `code-review-gemini` is retired. A future RDSec endpoint reviewer will require you to choose the model and approve the exact diff or data scope first.
 

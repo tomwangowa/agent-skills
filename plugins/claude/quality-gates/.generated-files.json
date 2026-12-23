@@ -2,15 +2,15 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "af98d2a6fbeda3c16f41da8a364fc7375623bb5f504ee5e1ec92c9cefdcef21a"
+      "sha256": "fc23756eb3d9f605eb6ab518cfdb5fb95ea6da832c2578ea42c150be6f4c378d"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "c0764f6ae06a3ce4922899ceea0bfde411ada878bbb27f69c355cd8569f3fa05"
+      "sha256": "3081a0e796d5b48b8d61635beea9d4f21440d7570356d94176bd2f2eeb0dd954"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "30355ef88a05d1946a6494d207e4a567b0999d06635d0054878fb924479f1e50"
+      "sha256": "af04b0194aea7c6f4c63d7801c9df508d384a4714709784497fe5984324a2fb9"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -42,7 +42,7 @@
     },
     "skills/code-review-claude/README.md": {
       "mode": 420,
-      "sha256": "4b7a388c04cfcd24952a14a3ed9130b643cdb478a3241145fddb724747926629"
+      "sha256": "8f5e0f223be05b76704f3bd80e6d54e45668c515db7762daf1130427e1ffe006"
     },
     "skills/code-review-claude/SKILL.md": {
       "mode": 420,
@@ -58,7 +58,7 @@
     },
     "skills/completion-gate/SKILL.md": {
       "mode": 420,
-      "sha256": "da8db3b79d16a8e342db9eea1f754ab41033f26410351cb9627b59aa1f535f05"
+      "sha256": "33fca1f0439c62005ff219efa00e674e4491f4373df946cfc3ec6464b2470a76"
     },
     "skills/pr-review-assistant/README.md": {
       "mode": 420,

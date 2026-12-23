@@ -255,7 +255,7 @@ git add src/app.js
 - 語言別 checklist（Python / Shell / JS / TS / Java / PHP）命中
 - **Adversarial quick check**：Assumption exposed / Mirror test / Suppression / What breaks this?
 - **Assumptions Identified**：未驗證的契約清單
-- **Refactored Patch**（選配，diff ≤ 200 行時自動產出）
+- **Refactored Patch**（選配；Claude Code 在受審內容不超過約 200 行或 3 個檔案時自動產出）
 
 `code-review-gemini` 已退役。未來若要用 RDSec endpoint reviewer，必須先選擇模型，並確認送出的 diff／資料範圍。
 

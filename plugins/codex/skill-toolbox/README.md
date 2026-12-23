@@ -1,6 +1,6 @@
 # skill-toolbox
 
-Version 0.1.7; codex CLI.
+Version 0.1.8; codex CLI.
 
 Included skills:
 

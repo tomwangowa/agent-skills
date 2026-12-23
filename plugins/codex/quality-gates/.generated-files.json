@@ -2,15 +2,15 @@
   "files": {
     ".codex-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "a1d39b58e7546194c48b619d738da7f007bd03632f7ddc043d381c61f9af3a6b"
+      "sha256": "cea94ecf0bc90b340dc86a18b99eba9bcace96eb6a7f7e7f1b26826be0d6bdd1"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "c0764f6ae06a3ce4922899ceea0bfde411ada878bbb27f69c355cd8569f3fa05"
+      "sha256": "3081a0e796d5b48b8d61635beea9d4f21440d7570356d94176bd2f2eeb0dd954"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "646b6f6efe069275b5eebd290f97d8a15a00f6068d372b872e34460f031b9815"
+      "sha256": "5de743558609848fd304604183b93eff60919179726d561ecd354073cac59db9"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -42,7 +42,7 @@
     },
     "skills/code-review-codex/SKILL.md": {
       "mode": 420,
-      "sha256": "8ffa49921452d37bc95d02cf78732b309f7ee99d96cd2b3c685c11b993510a18"
+      "sha256": "9dbddf0892c6543e5a8d6b8924410bee82a325165e84428efa232ed9f95cc4bb"
     },
     "skills/codebase-audit/SKILL.md": {
       "mode": 420,
@@ -50,7 +50,7 @@
     },
     "skills/completion-gate/SKILL.md": {
       "mode": 420,
-      "sha256": "da8db3b79d16a8e342db9eea1f754ab41033f26410351cb9627b59aa1f535f05"
+      "sha256": "33fca1f0439c62005ff219efa00e674e4491f4373df946cfc3ec6464b2470a76"
     },
     "skills/pr-review-assistant/README.md": {
       "mode": 420,

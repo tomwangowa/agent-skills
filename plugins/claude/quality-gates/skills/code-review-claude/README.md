@@ -90,7 +90,7 @@ Files: 2 | High: 1 | Medium: 1 | Adversarial: 1 | Assumptions: 2
 - **Step 3.4 — Language-specific checklists** — Consults `references/language-checklists.md` for known-gap patterns the benchmark exposed (Python `body` dispatch, JS socket-idle vs overall timeout, Shell `&& true` suppression, etc.).
 - **Step 3.5 — Adversarial quick check** — Applies a 4-item checklist per function / change: Assumption exposed? / Mirror test? / Suppression not fix? / What breaks this?
 - **Step 3.6 — Assumptions Identified** — Emits the unvalidated contracts the code relies on (input shape, ordering, size limits).
-- **Step 4.5 — Refactored Patch (optional)** — Diff ≤ ~200 lines / ≤ 3 files → ready-to-apply rewrite. Never applies `[UNVERIFIED-SYNTAX]` findings.
+- **Step 4.5 — Refactored Patch (optional)** — Reviewed content ≤ ~200 lines or ≤ 3 files → ready-to-apply rewrite. Never applies `[UNVERIFIED-SYNTAX]` findings.
 
 ### Zero configuration
 
@@ -224,7 +224,7 @@ git add <files>          # stage first
 
 ### Want a refactored patch on a single file
 
-`code-review-claude` emits a Refactored Patch only when the diff is ≤ ~200 lines and ≤ 3 files. For larger changes, split the review scope or obtain qualified specialist review.
+`code-review-claude` emits a Refactored Patch when the reviewed content is ≤ ~200 lines or ≤ 3 files. For a larger scope it patches only the file with the most High findings; split the review scope or obtain qualified specialist review.
 
 ### Large changeset warning
 
@@ -241,7 +241,7 @@ git add <files>          # stage first
 | Change size | Files | Lines | Fit | Action |
 |---|---|---|---|---|
 | Small | 1–3 | < 200 | ✅ Perfect | Use as-is; Refactored Patch emitted |
-| Medium | 4–10 | 200–500 | ✅ Good | Findings reliable; patch switches to per-file diff or skipped |
+| Medium | 4–10 | 200–500 | ✅ Good | Findings reliable; over both patch limits, only the file with the most High findings is patched |
 | Large | 10+ | 500–1000 | ⚠️ OK | Consider splitting or qualified specialist review |
 | Very Large | 10+ | > 1000 | ❌ Too big | Split into smaller commits |
 
