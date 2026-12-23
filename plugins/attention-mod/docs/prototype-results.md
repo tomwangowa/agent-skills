@@ -189,3 +189,11 @@ NOT VERIFIED：
 - 原生 Windows：路徑格式只用測試輸入驗證過。
 - 在 `StatusLine` render hook 裡呼叫 `$.ui.status` 清除，真實引擎是否生效。下一個 tick 會在畫面 hook 之外再清一次，所以被默默忽略時最多重疊約 1 秒；這兩次清除都還沒在真機驗證。
 - Team 或 Enterprise、且有 managed settings 的機器上，`$.state.get` 與 `StatusLine` hook 是否可用。
+
+發版後確認（2026-12-23，暫存的空白設定目錄，不沿用個人的 git 設定）：
+
+- VERIFIED：全新安裝拿到 0.7.0。
+- VERIFIED：已加過 marketplace、清單還是舊的，執行 `claude plugin install` 會先更新清單，裝到 0.7.0。
+- VERIFIED：舊安裝（0.6.1，清單也舊）只跑 `claude plugin update` 會停在 0.6.1；先跑 `claude plugin marketplace update tomwangowa` 再更新才到 0.7.0（Claude Code 2.1.357）。
+- VERIFIED：Claude Code 2.1.352 上 `validate --strict` 通過、249 個測試通過、真實引擎載入全部 hook，`$.state.get` 讀得到權限模式。
+- NOT VERIFIED：2.1.352 的面板與狀態列畫面。
