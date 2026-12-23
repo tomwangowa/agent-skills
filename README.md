@@ -62,6 +62,25 @@ codex plugin add session-preferences@tomwangowa
 codex plugin add skill-toolbox@tomwangowa
 ```
 
+### Update installed packages
+
+Existing installations do not pick up a new package version by themselves. A new installation already gets the latest one.
+
+**Claude Code**: the first line refreshes the marketplace list; without it, `plugin update` reports that you already have the latest version. Run the second line once for each installed package, replacing `quality-gates` with its name, then restart Claude Code.
+
+```bash
+claude plugin marketplace update tomwangowa
+claude plugin update quality-gates@tomwangowa --scope user
+```
+
+This marketplace does not auto-update by default. To turn that on, run `/plugin` in Claude Code, open the Marketplaces tab and enable it for `tomwangowa`.
+
+**Codex**: the command below refreshes the list and also moves installed packages to their new versions (checked with Codex CLI 0.173.0 against a local git source). Start a new session afterwards. If a version did not change, also run `codex plugin add <package>@tomwangowa`.
+
+```bash
+codex plugin marketplace upgrade tomwangowa
+```
+
 See the [package catalog](docs/plugins/README.md) for descriptions and the [installation guide](docs/plugins/installation.md) for details such as work-journal MCP setup and hook review.
 
 ### Start with a task

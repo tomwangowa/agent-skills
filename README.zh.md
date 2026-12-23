@@ -62,6 +62,25 @@ codex plugin add session-preferences@tomwangowa
 codex plugin add skill-toolbox@tomwangowa
 ```
 
+### 更新已安裝的套件
+
+套件有新版時，已經裝過的人要自己更新。全新安裝不需要這一步。
+
+**Claude Code**：第一行先更新 marketplace 清單，少了它，`plugin update` 會以為自己已經是最新版。第二行每個已安裝的套件各跑一次，`quality-gates` 換成套件名稱。跑完重新啟動 Claude Code。
+
+```bash
+claude plugin marketplace update tomwangowa
+claude plugin update quality-gates@tomwangowa --scope user
+```
+
+這個 marketplace 預設不會自動更新；想自動更新，在 Claude Code 輸入 `/plugin`，到 Marketplaces 分頁選 `tomwangowa` 開啟。
+
+**Codex**：下面這行會更新清單，也會把已安裝的套件換成新版（以 Codex CLI 0.173.0 搭配本機 git 來源確認過）。開新工作階段後生效。版本沒有變的話，再執行 `codex plugin add <套件名稱>@tomwangowa`。
+
+```bash
+codex plugin marketplace upgrade tomwangowa
+```
+
 套件用途見[套件清單](docs/plugins/README.md)；work-journal MCP 設定、hooks 檢視等細節見[安裝與設定指南](docs/plugins/installation.md)。
 
 ### 從工作開始
