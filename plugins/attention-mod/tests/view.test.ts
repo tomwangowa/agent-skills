@@ -163,7 +163,7 @@ const agentList=[{id:'r',type:'Explore',description:'find routes',status:'runnin
 test('the worktree section sits above the summary, with its path and branch as rows',()=>{
   const view=paneRows(createState('s'),0,{worktree:{path:'/repo/worktrees/x',branch:'feat/x'}});
   expect(view.sections.map(s=>s.label)).toEqual(['工作樹','摘要','即時','外部輸入']);
-  expect(sectionById(view,'worktree').rows).toEqual([{label:'路徑',text:'/repo/worktrees/x'},{label:'分支',text:'feat/x'}]);
+  expect(sectionById(view,'worktree').rows).toEqual([{label:'工作目錄',text:'/repo/worktrees/x'},{label:'分支',text:'feat/x'}]);
 });
 
 test('the subagent section collapses to one count and expands to the live rows, then the newest ended ones',()=>{

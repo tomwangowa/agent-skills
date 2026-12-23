@@ -19,19 +19,35 @@ test('a linked worktree shows its path and branch, read with the one allowed git
   await h.clock.advance(1000);
   // Task 4: the worktree row moved to page two, so this test now turns there first.
   const shown=await renderedText(await onPageTwo(await $.ui.mount(paneTarget())));
-  // Page two has no "工作樹" heading any more; the path row carries the section.
-  expect(shown).toContain('路徑：');
+  // Page two has no "工作樹" heading any more; the directory row carries the section.
+  expect(shown).toContain('工作目錄：');
   expect(shown).toContain(CWD);
   expect(shown).toContain('feat/x');
   expect(calls[0].argv).toEqual(GIT_ARGS);
   expect(calls[0].init).toMatchObject({cwd:CWD,timeoutMs:2000});
 });
 
-test('the main checkout shows no worktree row',async($,on)=>{
+test('the main checkout shows its directory and branch too',async($,on)=>{
   const h=host(on,{cwd:()=>CWD,git:()=>({exitCode:0,stdout:'/repo/.git\n/repo/.git\nmain\n',stderr:''})});
   await begin($);
   await h.clock.advance(1000);
-  expect(await renderedText(await onPageTwo(await $.ui.mount(paneTarget())))).not.toContain('工作樹');
+  const shown=await renderedText(await onPageTwo(await $.ui.mount(paneTarget())));
+  expect(shown).toContain(CWD);
+  expect(shown).toContain('分支：main');
+});
+
+test('a turn that ends in the main loop reads the branch again, a subagent turn does not',async($,on)=>{
+  let reads=0;
+  const h=host(on,{cwd:()=>CWD,git:()=>{ reads+=1; return linked('feat/x'); }});
+  await begin($);
+  await h.clock.advance(1000);
+  const before=reads;
+  await $.turn.complete({turnId:'turn-one',answer:'done'});
+  await h.clock.advance(1000);
+  expect(reads).toBe(before+1);
+  await $.turn.complete({turnId:'turn-two',answer:'done',agentId:'sub-one'});
+  await h.clock.advance(1000);
+  expect(reads).toBe(before+1);
 });
 
 test('a git read that throws keeps the path and marks the branch unreadable',async($,on)=>{
@@ -163,14 +179,14 @@ test('a subagent tool call leaves the action row alone',async($,on)=>{
   await call;
 });
 
-test('without git or subagent answers, the worktree and subagent rows stay hidden',async($,on)=>{
+test('outside git the directory is still shown, and the subagent row stays hidden without an answer',async($,on)=>{
   const h=host(on);
   await begin($);
   await h.clock.advance(1000);
   const pane=await $.ui.mount(paneTarget());
   expect(await renderedText(pane)).not.toContain('子代理');
   await pane.press({key:'page-2'});
-  expect(await renderedText(pane)).not.toContain('工作樹');
+  expect(await renderedText(pane)).toContain('不是 git 資料夾');
 });
 
 /** The key of every Button in a drawn pane, in tree order. */
@@ -282,7 +298,7 @@ test('the command argument picks the page: 2 turns to the worktree page, 9 chang
   await first.unmount();
   await $.command.run({command:'attention',args:'2',origin:{kind:'composer'}});
   const shown=await renderedText(await $.ui.mount(paneTarget('terminal','inline')));
-  expect(shown).toContain('路徑：');
+  expect(shown).toContain('工作目錄：');
   expect(shown).not.toContain('摘要');
 });
 
@@ -325,7 +341,7 @@ test('page two draws its groups without headings, and each row keeps its own lab
   const pane=await onPageTwo(await $.ui.mount(paneTarget('terminal','inline')));
   expect(await headingsOf(pane)).toEqual([]);
   const shown=await renderedText(pane);
-  for(const label of ['路徑：','分支：','模型：','已載入 skill：']) expect(shown).toContain(label);
+  for(const label of ['工作目錄：','分支：','模型：','已載入 skill：']) expect(shown).toContain(label);
 });
 
 test('dock page two draws its three bordered groups without headings',async($,on)=>{
@@ -338,7 +354,7 @@ test('dock page two draws its three bordered groups without headings',async($,on
   const walk=node=>{ if(node && typeof node==='object'){ if(node.props?.borderStyle) borders.push(node.props.borderStyle); (node.children??[]).forEach(walk); } };
   walk(await pane.drawn());
   expect(borders).toEqual(['round','round','round']);
-  expect(await renderedText(pane)).toContain('路徑：');
+  expect(await renderedText(pane)).toContain('工作目錄：');
 });
 
 test('the feedback form is on page two only, and its input takes no automatic focus',async($,on)=>{

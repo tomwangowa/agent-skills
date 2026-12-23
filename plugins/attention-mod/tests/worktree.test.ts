@@ -1,5 +1,5 @@
 import {test,expect} from 'claude-code/testing';
-import {GIT_ARGS,GIT_TIMEOUT_MS,FAILED_READ,parseWorktree,worktreeView} from '../hooks/worktree.js';
+import {GIT_ARGS,GIT_TIMEOUT_MS,FAILED_READ,parseWorktree,worktreeView,rowBranch} from '../hooks/worktree.js';
 
 const LINKED='/repo/.git/worktrees/x\n/repo/.git\nfeat/x\n';
 const MAIN='/repo/.git\n/repo/.git\nmain\n';
@@ -42,11 +42,28 @@ test('exit 128 means not a repository; other failures and short output are unrea
   expect(parseWorktree('/repo/.git\n/repo/.git\n',0)).toEqual(FAILED_READ);
 });
 
-test('worktreeView shows nothing without a read, without a cwd, or outside a linked worktree', ()=>{
+test('worktreeView shows nothing without a read or without a cwd', ()=>{
   expect(worktreeView(null,CWD)).toBeNull();
   expect(worktreeView(linkedRead(),null)).toBeNull();
-  expect(worktreeView({cwd:CWD,state:'main',branch:'main',detached:false},CWD)).toBeNull();
-  expect(worktreeView({cwd:CWD,state:'not-git',branch:null,detached:false},CWD)).toBeNull();
+});
+
+test('the main checkout, a folder outside git and a repository with no commit each say what they are', ()=>{
+  expect(worktreeView({cwd:CWD,state:'main',branch:'main',detached:false},CWD)).toEqual({path:CWD,branch:'main'});
+  expect(worktreeView({cwd:CWD,state:'not-git',branch:null,detached:false},CWD)).toEqual({path:CWD,branch:'不是 git 資料夾'});
+  expect(worktreeView({cwd:CWD,state:'unborn',branch:null,detached:false},CWD)).toEqual({path:CWD,branch:'尚無 commit'});
+});
+
+test('exit 128 with the git dirs printed is a repository with no commit, keyed like before', ()=>{
+  expect(parseWorktree('/r/.git\n/r/.git\nHEAD\n',128)).toEqual({state:'unborn',branch:null,detached:false,commonDir:null});
+});
+
+test('rowBranch gives only a branch read in this directory', ()=>{
+  expect(rowBranch(linkedRead(),CWD)).toBe('feat/x');
+  expect(rowBranch(linkedRead({state:'main',branch:'main'}),CWD)).toBe('main');
+  expect(rowBranch(linkedRead({branch:null,detached:true}),CWD)).toBe('分離 HEAD');
+  expect(rowBranch(linkedRead(),'/elsewhere')).toBeNull();
+  expect(rowBranch(null,CWD)).toBeNull();
+  for(const state of ['not-git','unborn','unreadable']) expect(rowBranch(linkedRead({state,branch:null}),CWD)).toBeNull();
 });
 
 test('worktreeView gives the full path with the branch, the detached label, or the unreadable label', ()=>{

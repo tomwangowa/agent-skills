@@ -67,7 +67,7 @@ export function paneRows(state, now, extras = {}) {
   if (summary && state.summaryRevision !== state.revision) notes.push({text:'有新活動，摘要待更新', tone:'muted'});
   if (state.summaryError) notes.push({text:'摘要更新失敗', tone:'danger'});
   const inputs = inputRows(state);
-  const worktreeSection = worktree ? [{id:'worktree', label:'工作樹', tone:'muted', meta:null, notes:[], rows:[{label:'路徑', text:worktree.path}, {label:'分支', text:worktree.branch}]}] : [];
+  const worktreeSection = worktree ? [{id:'worktree', label:'工作樹', tone:'muted', meta:null, notes:[], rows:[{label:'工作目錄', text:worktree.path}, {label:'分支', text:worktree.branch}]}] : [];
   const agentsSection = agents ? [agentsSectionOf(agents, agentsExpanded)] : [];
   const sessionSections = session ? sessionSectionsOf(session) : [];
   return {title:`你到底在忙什麼？ v${VERSION}`, sections:[

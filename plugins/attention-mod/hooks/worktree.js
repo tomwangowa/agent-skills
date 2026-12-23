@@ -13,13 +13,17 @@ export const FAILED_READ = Object.freeze({state: 'unreadable', branch: null, det
 
 /**
  * Turns git's output into a read. A linked worktree has its own git dir, which differs from the common dir; the main
- * checkout's two are the same. Exit 128 is git's "not a repository", which hides the row instead of failing it.
+ * checkout's two are the same. Exit 128 is either "not a repository" (nothing printed) or a repository with no commit
+ * yet (git prints both directories before it fails on HEAD).
  */
 export function parseWorktree(stdout, exitCode) {
-  if (exitCode === 128) return {state: 'not-git', branch: null, detached: false, commonDir: null};
-  if (exitCode !== 0) return FAILED_READ;
   // Only the first three lines are read, so a trailing newline or extra output changes nothing.
   const [gitDir, commonDir, branch] = String(stdout).split('\n');
+  if (exitCode === 128) {
+    // commonDir stays null for both, so Quick Notes keeps keying these directories by their path.
+    return {state: gitDir?.startsWith('/') ? 'unborn' : 'not-git', branch: null, detached: false, commonDir: null};
+  }
+  if (exitCode !== 0) return FAILED_READ;
   // A relative directory means git did not apply --path-format=absolute. Reading it as a path would mislabel the
   // checkout, so the row says unreadable instead.
   if (!gitDir?.startsWith('/') || !commonDir?.startsWith('/') || !branch) return FAILED_READ;
@@ -27,14 +31,22 @@ export function parseWorktree(stdout, exitCode) {
   return {state: gitDir === commonDir ? 'main' : 'linked', branch: detached ? null : branch, detached, commonDir};
 }
 
+const NO_BRANCH = {unreadable: '無法讀取', 'not-git': '不是 git 資料夾', unborn: '尚無 commit'};
+
+const branchName = read => read.detached ? '分離 HEAD' : read.branch;
+
 /**
- * The 工作樹 row for the current directory, or null to hide it. A read taken in another directory says nothing about
- * this one, so it shows the waiting label instead of the old branch.
+ * The 工作樹 row for the current directory, or null before there is anything to say. A read taken in another directory
+ * says nothing about this one, so it shows the waiting label instead of the old branch.
  */
 export function worktreeView(read, currentCwd) {
   if (!read || !currentCwd) return null;
   if (read.cwd !== currentCwd) return {path: currentCwd, branch: '待下一回合更新'};
-  if (read.state === 'unreadable') return {path: currentCwd, branch: '無法讀取'};
-  if (read.state !== 'linked') return null;
-  return {path: currentCwd, branch: read.detached ? '分離 HEAD' : read.branch};
+  return {path: currentCwd, branch: NO_BRANCH[read.state] ?? branchName(read)};
+}
+
+/** The branch for the folded row: only a name read in this directory, never a label standing in for one. */
+export function rowBranch(read, currentCwd) {
+  if (!read || read.cwd !== currentCwd || NO_BRANCH[read.state]) return null;
+  return branchName(read);
 }

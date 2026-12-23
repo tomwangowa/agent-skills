@@ -493,7 +493,8 @@ export function register(on, options) {
   });
   on('turn.complete', async ($, e, next) => {
     const result = await next(e);
-    if (!e.agentId) { apply({type:'turn-end', at:now}); redraw($); }
+    // A branch switched during the turn would otherwise stay on screen until the next prompt.
+    if (!e.agentId) { apply({type:'turn-end', at:now}); redraw($); void readBranch($); }
     return result;
   });
   on('command.run', {command:'attention'}, async ($, e) => {
