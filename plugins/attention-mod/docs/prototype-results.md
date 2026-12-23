@@ -173,9 +173,14 @@ NOT VERIFIED（尚未在真機驗證，不可講成已驗證）：
 - VERIFIED：`StatusLine` hook 有、沒有使用者狀態列指令時都畫得出接在後面的一行，使用者原本的色碼保留；hook 每秒重跑一次。
 - VERIFIED：git 在沒有任何 commit 的 repo 裡結束代碼是 128，仍印出兩個 git 目錄。
 
-NOT VERIFIED（0.7.0 本身尚未在真機驗證）：
+真機檢查（2026-12-23，Tom 的終端機，本機 `--plugin-dir` 載入 0.7.0，Claude Code 2.1.357）。Tom 看過下面四項，回報沒有問題；沒有留截圖，也沒有記各項的細節：
 
-- 真實終端機裡收起行的外觀與窄視窗的截斷。
-- 面板收起時跳出提問或授權對話框，彩色行和純文字狀態會不會同時出現。
+- 收起行的顏色。
+- 按 `Shift+Tab` 後第二頁的權限模式。
+- 拉窄視窗時的截斷。
+- 面板收起時的授權對話框，彩色行與純文字狀態。
+
+NOT VERIFIED：
+
 - 從 marketplace 安裝後的行為。
 - Team 或 Enterprise、且有 managed settings 的機器上，`$.state.get` 與 `StatusLine` hook 是否可用。
