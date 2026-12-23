@@ -594,3 +594,21 @@ test('inline collapsed draws the coloured fields without the hint',async($,on)=>
   expect(colours['ctx 85%']).toBe('red');
   expect(await renderedText(pane)).not.toContain('/attention');
 });
+
+test('the pinned text is cleared the moment the row is drawn, not on the next tick',async($,on)=>{
+  const {h}=await parkedPanel($,on);
+  await h.clock.advance(2000);
+  expect(h.record.statuses.at(-1)).toContain('/attention');
+  await $.ui.mount(statusTarget('mine'));
+  expect(h.record.statuses.at(-1)).toBeUndefined();
+});
+
+test('a usage that cannot be read does not stop the rest of the step observation',async($,on)=>{
+  // Adding a BigInt to a number throws, so this usage makes the token count fail inside the hook.
+  host(on,{step:()=>({input_tokens:1n})});
+  await begin($);
+  const step=$.turn.step({turnId:'turn-one',index:0,model:'haiku',messageCount:1,effort:'high'});
+  for await (const chunk of step) void chunk;
+  await step.result;
+  expect(await renderedText(await onPageTwo(await $.ui.mount(paneTarget())))).toContain('努力程度：high');
+});

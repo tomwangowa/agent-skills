@@ -102,14 +102,20 @@ function statusFacts() {
  */
 function syncParkedStatus($) {
   try {
-    if (ticks - rowDrawnTick <= 1) {
-      if (statusPinned) { $.ui.status(undefined); statusPinned = false; }
-    } else if (ticks - parkedTick >= 2) {
+    if (ticks - rowDrawnTick <= 1) clearPinned($);
+    else if (ticks - parkedTick >= 2) {
       // No plugin name here: the host prefixes the line with it.
       $.ui.status(segmentsText(statusSegments(statusFacts(), {hint:true})));
       statusPinned = true;
     }
   } catch { /* A failed status line must not disturb the caller. */ }
+}
+
+/** Removes the plain-text stand-in, if this mod pinned one. */
+function clearPinned($) {
+  if (!statusPinned) return;
+  try { $.ui.status(undefined); statusPinned = false; }
+  catch { /* The next tick tries again. */ }
 }
 
 /** Close the pane like a native × (so updates do not reopen it) and leave the one-line row behind. */
@@ -531,8 +537,10 @@ export function register(on, options) {
     const result = yield* next(e);
     // Subagent requests count too. A reply that lands after a reset belongs to the conversation that ended, unless it
     // started before the new one had an ID.
-    const unbound = startedIn === UNKNOWN_SESSION || startedIn === BETWEEN_SESSIONS;
-    if (unbound || state.sessionId === startedIn) session = {...session, tokens:addUsage(session.tokens, result.usage)};
+    try {
+      const unbound = startedIn === UNKNOWN_SESSION || startedIn === BETWEEN_SESSIONS;
+      if (unbound || state.sessionId === startedIn) session = {...session, tokens:addUsage(session.tokens, result.usage)};
+    } catch { /* A count that cannot be added is skipped; the request and the rest of the observation go on. */ }
     // A model without effort leaves it out, which the page reads as 未知; a subagent's request is not the session's.
     if (!e.agentId) session = {...session, effort: e.effort ?? null};
     return result;
@@ -574,6 +582,8 @@ export function register(on, options) {
     } catch { /* The person's status line is drawn unchanged. */ }
     if (text === null) return next(e);
     rowDrawnTick = ticks;
+    // Cleared here rather than on the next tick, so the two forms are not on screen together in between.
+    clearPinned($);
     return next({...e, props:{...e.props, text}});
   });
   on('ui.render', {component:'AskUserQuestion'}, ($, e, next) => {
