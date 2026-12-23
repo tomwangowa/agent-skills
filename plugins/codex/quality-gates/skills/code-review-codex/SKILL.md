@@ -65,7 +65,8 @@ gets no review unless the user asks for one.
 
 2. Isolated subagent review. List it only when this runtime exposes a subagent
    tool, and use it only when the user explicitly permits agents.
-3. Continue in this session with the bias label.
+3. Continue in this session; add the bias label only when this session edited
+   files in the review scope.
 
 ### 1. Identify Scope
 

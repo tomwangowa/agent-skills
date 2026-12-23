@@ -1,6 +1,6 @@
 # quality-gates
 
-Version 0.2.9; codex CLI.
+Version 0.2.10; codex CLI.
 
 Included skills:
 

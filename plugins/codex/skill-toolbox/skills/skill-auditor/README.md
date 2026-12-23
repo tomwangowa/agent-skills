@@ -15,7 +15,11 @@ bash skill-auditor/scripts/audit_skill.sh path/to/my-skill --output my-skill-aud
 ```
 
 Without `--output` the report goes to `~/.claude/audits/<skill>-audit-report.md`.
-The exit code is 1 when there is at least one Critical finding.
+The next audit of a skill with the same name replaces that file; give each run a
+different `--output` path to keep both.
+When a run prints `Report saved to:`, exit code 1 means at least one Critical
+finding. A run without that line wrote no new report: most such runs exit 1, but
+`--output` with no value exits 0.
 
 From Claude Code or Codex, ask "audit the <name> skill".
 
@@ -49,6 +53,16 @@ Context-cost checks carry no points; they affect readiness only.
 - **Conditional**: Important findings only; merge or share with the exception
   written down.
 - **Not ready**: at least one Critical finding.
+
+## Why the rubric looks like this
+
+Every skill's description is sent on every turn, and its body is loaded each
+time the skill runs. Text the agent does not act on is paid for each time and
+competes with the rules that matter. Earlier versions of this auditor required
+usage examples, a Security section and security keywords (XSS, CSP) in every
+skill; skills grew boilerplate to pass, and those three kinds of section came to
+about 16% of all skill text. This version removes those requirements and checks
+cost instead.
 
 ## Requirements
 

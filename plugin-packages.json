@@ -4,7 +4,7 @@
     {
       "name": "quality-gates",
       "display_name": "Towa: Quality Gates",
-      "version": "0.2.9",
+      "version": "0.2.10",
       "skills": [
         "code-review-claude",
         "code-review-codex",
@@ -445,7 +445,7 @@
     {
       "name": "skill-toolbox",
       "display_name": "Towa: Skill Toolbox",
-      "version": "0.1.7",
+      "version": "0.1.8",
       "skills": [
         "skill-auditor",
         "skill-router",

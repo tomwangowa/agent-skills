@@ -19,16 +19,6 @@ ask for or use the runtime's exposed installed skill directories; do not scan
 unrelated caches or assume the source repository is installed. Reports belong
 to a user-selected workspace, not a generated release package.
 
-## Why the rubric looks like this
-
-Every skill's description is sent on every turn, and its body is loaded each
-time the skill runs. Text the agent does not act on is paid for each time and
-competes with the rules that matter. Earlier versions of this auditor required
-usage examples, a Security section and security keywords (XSS, CSP) in every
-skill; skills grew boilerplate to pass, and those three kinds of section came to
-about 16% of all skill text. This version removes those requirements and checks
-cost instead.
-
 ## Workflow
 
 ### Step 1: Locate the skill
@@ -43,7 +33,12 @@ bash "<skill_base_directory>/scripts/audit_skill.sh" "<skill-directory>" --outpu
 ```
 
 Use the absolute script path; the working directory is usually the user's
-project. Exit code 1 means at least one Critical finding.
+project. The script replaces an existing file at the output path, so pick a new
+name to keep an earlier report. Judge a run by its output, not by the exit code
+alone: its findings are valid only when this run printed `Report saved to:`. A run
+that stops before that line can leave an older report at the path, and `--output`
+with no value exits 0 without auditing. With that line, exit code 1 means at
+least one Critical finding.
 
 The script classifies the skill first:
 

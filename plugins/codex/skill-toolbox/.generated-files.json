@@ -2,15 +2,15 @@
   "files": {
     ".codex-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "ba47ae7a65fc24b00abe627729b2ee7651c5a5d80205aa74a4d3257af109cd52"
+      "sha256": "32f3ac52f759dc73da43e10c9164d7a87b261f7c60d5d26a7e4922a81748704e"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "64698fec8ca73912541e0115c3f17101f6b0975b4d089655e8ff9704c47abfdf"
+      "sha256": "d6ce8ee9e84b22e317d1d5a30467d285a75411f47feec54bf5973c9820ef2ac4"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "9c2bffb18b2c125998939e7142d0a1454a3ef09956cd45f99b0abf0f3d49d22e"
+      "sha256": "f5fdab880ae6298581d5ea17e7d4195ae2760764541ced6697588c830fc18399"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -46,11 +46,11 @@
     },
     "skills/skill-auditor/README.md": {
       "mode": 420,
-      "sha256": "2cd3c2961be5b05d2b6cff86004355f58a1ec11b81473da258c86f5793cf8088"
+      "sha256": "061e575e91a9dca9a750d5f8ff838e9d89a0cf5cd7dad4e2d79a2fc1e4d15f90"
     },
     "skills/skill-auditor/SKILL.md": {
       "mode": 420,
-      "sha256": "e4a5c2ba622fbf79b29c095f1fba94b7b74ddd6a881dcdbbe5ce461fc942bdba"
+      "sha256": "a45d985f0ef5711f35a8c9dabac4b88398667942acc25b961b85d5ad64822c87"
     },
     "skills/skill-auditor/examples/README.md": {
       "mode": 420,

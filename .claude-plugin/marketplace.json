@@ -22,7 +22,7 @@
       "displayName": "Towa: Quality Gates",
       "name": "quality-gates",
       "source": "./plugins/claude/quality-gates",
-      "version": "0.2.9"
+      "version": "0.2.10"
     },
     {
       "description": "technical-decisions skills",
@@ -64,7 +64,7 @@
       "displayName": "Towa: Skill Toolbox",
       "name": "skill-toolbox",
       "source": "./plugins/claude/skill-toolbox",
-      "version": "0.1.7"
+      "version": "0.1.8"
     }
   ]
 }

@@ -74,7 +74,8 @@ session, so each option trades speed against independence:
 2. **Subagent**: an isolated reviewer that does not see this session's
    reasoning, at extra token cost. List it only when the runtime exposes a
    subagent tool.
-3. **This session**: fastest; the report carries the self-review bias warning.
+3. **This session**: fastest; when this session edited the files in scope, the
+   report carries the self-review bias warning.
 
 The reviewer skills list the same options in the same order. Recommend one with
 a reason: the subagent for L1 when it is available, the new session for L2.
