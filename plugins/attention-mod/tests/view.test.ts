@@ -171,7 +171,7 @@ test('the subagent section collapses to one count and expands to the live rows, 
   const collapsed=sectionById(paneRows(createState('s'),0,{agents}),'agents');
   expect(collapsed.summary).toBe('2 個執行中');
   expect(collapsed.notes).toEqual([{text:'子代理：2 個執行中',tone:'muted'}]);
-  expect(collapsed.expandable).toBe(true);
+  expect(collapsed.toggle).toEqual({id:'agents', expanded:false, open:'展開子代理', close:'收起子代理'});
   expect(collapsed.rows).toEqual([]);
   const expanded=sectionById(paneRows(createState('s'),0,{agents,agentsExpanded:true}),'agents');
   expect(expanded.rows).toEqual([{label:'Explore',text:'find routes（running）'},{label:'general-purpose',text:'write tests（waiting）'},{label:'Explore',text:'done（completed）'}]);
@@ -211,7 +211,7 @@ test('the command argument picks a page only when it is exactly 1, 2 or 3 once t
 test('page one holds the live sections, page two the worktree and session reads, page three none',()=>{
   const view=paneRows(createState('s'),0,{worktree:{path:'/r/x',branch:'feat/x'},session:session()});
   expect(pageSections(view,1).map(s=>s.id)).toEqual(['summary','live','inputs']);
-  expect(pageSections(view,2).map(s=>s.id)).toEqual(['worktree','model','usage']);
+  expect(pageSections(view,2).map(s=>s.id)).toEqual(['worktree','model','permission','tokens','usage']);
   expect(pageSections(view,3)).toEqual([]);
 });
 

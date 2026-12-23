@@ -1,0 +1,41 @@
+/** Page two's permission, context and token rows. Pure functions; every read happens in register.js. */
+
+export const EMPTY_TOKENS = {input:0, output:0, cacheRead:0, cacheWrite:0};
+
+/** Adds one model request's usage. A request that reports none leaves the total as it was. */
+export function addUsage(total, usage) {
+  if (!usage) return total;
+  return {
+    input: total.input + (usage.input_tokens ?? 0),
+    output: total.output + (usage.output_tokens ?? 0),
+    cacheRead: total.cacheRead + (usage.cache_read_input_tokens ?? 0),
+    cacheWrite: total.cacheWrite + (usage.cache_creation_input_tokens ?? 0),
+  };
+}
+
+const oneDecimal = value => value.toFixed(1).replace(/\.0$/, '');
+
+export function formatTokens(n) {
+  if (n < 1000) return String(n);
+  if (n < 10000) return `${oneDecimal(n / 1000)}k`;
+  const thousands = Math.round(n / 1000);
+  return thousands < 1000 ? `${thousands}k` : `${oneDecimal(n / 1000000)}M`;
+}
+
+export function formatContext(context) {
+  const {percent, tokens, window} = context ?? {};
+  if (![percent, tokens, window].every(Number.isFinite)) return '未知';
+  return `${Math.round(percent)}%（${formatTokens(tokens)} / ${formatTokens(window)}）`;
+}
+
+export function modeLabel(mode) {
+  if (!mode) return '未知';
+  // The host shows `default` as Manual, so both names are given.
+  return mode === 'default' ? 'default（Manual）' : mode;
+}
+
+export const PERMISSION_HELP = [
+  '對話中：Shift+Tab 循環切換。dontAsk 不在循環裡；bypassPermissions 要啟動時已啟用才在。',
+  '預設值：~/.claude/settings.json 的 permissions.defaultMode。auto、bypassPermissions 寫在專案設定檔不會生效。',
+  '啟動時：claude --permission-mode <模式>。',
+];

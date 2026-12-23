@@ -9,6 +9,7 @@ import {entryFromAppend, OBSERVED_DOORS, SUMMARY_DOORS} from './inputs.js';
 import {buildTeamsLink, composeMessage, parseRecipient, recipientStatus, SETUP_STEPS, SETUP_HEADLINE, SETUP_COPY_HINT} from './feedback.js';
 import {GIT_ARGS, GIT_TIMEOUT_MS, FAILED_READ, parseWorktree, worktreeView} from './worktree.js';
 import {noteEnded, agentsView} from './agents.js';
+import {EMPTY_TOKENS, addUsage} from './usage.js';
 import {createNotes, keyFor, beginRead, loaded, loadFailed, edit, nextSave, saveStarted, saveSettled, switchKey, NOTE_LIMIT} from './notes.js';
 
 let state = createState(UNKNOWN_SESSION);
@@ -49,9 +50,13 @@ let agentsStartedAt = null;
 let endedAt = new Map();
 // Memory only: whether the subagent rows are expanded. A reload collapses them again.
 let agentsExpanded = false;
-// Page two's read-only session facts. Model and usage are read every five ticks; effort is taken from turn.step.
-let session = {model:null, effort:null, rateLimits:null, skills:null, mcpTools:null};
+// Page two's read-only session facts. Model and usage are read every five ticks, the permission mode every tick;
+// effort and the token totals are taken from turn.step.
+let session = {model:null, effort:null, rateLimits:null, skills:null, mcpTools:null, mode:null, context:null, cost:null, tokens:EMPTY_TOKENS};
 let sessionInFlight = false;
+let modeInFlight = false;
+// Memory only, like agentsExpanded: the permission setting help starts closed.
+let permissionExpanded = false;
 let ticks = 0;
 // Quick Notes: the note on screen, and the directory read that picked its key. The key is the git common dir, so every
 // worktree of a repository shares one note; a directory outside git keys by its path.
@@ -64,8 +69,8 @@ const apply = event => {
   state = reduceState(state, event);
   if (event.type === 'session-reset') {
     feedback = closedFeedback();
-    // Effort belongs to the conversation that set it; the next main-loop request reports the new one.
-    session = {...session, effort:null};
+    // These belong to the conversation that set them; the next request and the next read report the new ones.
+    session = {...session, effort:null, context:null, cost:null, tokens:EMPTY_TOKENS};
   }
 };
 
@@ -182,6 +187,14 @@ async function branchRead($) {
  * only itself. A subagent call still unanswered after the git budget counts as unreadable, not as the last list.
  */
 async function refreshPanel($) {
+  if (!modeInFlight) {
+    modeInFlight = true;
+    let mode = null;
+    try { mode = (await $.state.get({plugin:'engine', key:'mode'})).value ?? null; }
+    catch { /* An unreadable mode shows as 未知 rather than the last one. */ }
+    session = {...session, mode};
+    modeInFlight = false;
+  }
   if (!cwdInFlight) {
     cwdInFlight = true;
     try {
@@ -216,14 +229,16 @@ async function refreshSession($) {
   if (sessionInFlight) return;
   sessionInFlight = true;
   try {
-    try { session = {...session, model: await $.session.model()}; }
+    // Await first, then merge: `{...session, x: await read}` copies session before the wait and would put back
+    // whatever changed meanwhile, such as the token totals.
+    try { const model = await $.session.model(); session = {...session, model}; }
     catch { /* Keep the last model. */ }
     try {
       const usage = await $.session.usage({breakdown:'summary'});
       const skills = usage.context?.breakdown?.skills;
       // One entry per MCP tool, not per server, so the row counts tools.
       const mcpTools = usage.context?.breakdown?.mcpTools;
-      session = {...session, rateLimits: usage.rateLimits, skills: skills ? {loaded: skills.includedSkills, total: skills.totalSkills} : null, mcpTools: Array.isArray(mcpTools) ? mcpTools.length : null};
+      session = {...session, context: usage.context ?? null, cost: usage.cost ?? null, rateLimits: usage.rateLimits, skills: skills ? {loaded: skills.includedSkills, total: skills.totalSkills} : null, mcpTools: Array.isArray(mcpTools) ? mcpTools.length : null};
     }
     catch { /* Keep the last usage reading. */ }
   } finally { sessionInFlight = false; }
@@ -484,9 +499,14 @@ export function register(on, options) {
     if (!e.agentId) { apply({type:'turn-start', at:now}); redraw($); void readBranch($); }
     return result;
   });
-  // A generator, the one form a streaming event loads in. Read-only: it forwards every chunk and records the effort.
+  // A generator, the one form a streaming event loads in. Read-only: it forwards every chunk and records effort and usage.
   on('turn.step', async function* ($, e, next) {
+    const startedIn = state.sessionId;
     const result = yield* next(e);
+    // Subagent requests count too. A reply that lands after a reset belongs to the conversation that ended, unless it
+    // started before the new one had an ID.
+    const unbound = startedIn === UNKNOWN_SESSION || startedIn === BETWEEN_SESSIONS;
+    if (unbound || state.sessionId === startedIn) session = {...session, tokens:addUsage(session.tokens, result.usage)};
     // A model without effort leaves it out, which the page reads as 未知; a subagent's request is not the session's.
     if (!e.agentId) session = {...session, effort: e.effort ?? null};
     return result;
@@ -513,7 +533,9 @@ export function register(on, options) {
   });
   on('ui.render', {component:'Pane', requestId:'attention-mod'}, ($, e) => {
     const els = $.ui.resolve(e);
-    const view = paneRows(state, now, {worktree:worktreeView(worktreeRead, cwdNow), agents:agentsView(agentsRead, now, endedAt), agentsExpanded, session});
+    // Page two keeps the directory rows when a read fails, so what is missing reads as 未知 instead of vanishing.
+    const worktree = worktreeView(worktreeRead, cwdNow) ?? {path:cwdNow ?? '未知', branch:'未知'};
+    const view = paneRows(state, now, {worktree, agents:agentsView(agentsRead, now, endedAt), agentsExpanded, permissionExpanded, session});
     // Only the dock reliably has the height for bordered sections; any other placement keeps the compact layout.
     const dock = e.props.placement === 'dock';
     // The dock's height belongs to the host, so folding it would only leave a tall empty frame.
@@ -525,7 +547,7 @@ export function register(on, options) {
     // The tab strip sits under the title in every expanded layout; each page then draws only its own sections.
     const head = [header, drawTabs(els, page, n => setPage($, n))];
     const pageView = {...view, sections: pageSections(view, page)};
-    const body = dock ? drawDock($, pageView, els, head, page !== 2) : page === 1 ? drawInline(pageView, els, e.props.bodyColumns, head) : drawInlineSections(pageView, els, e.props.bodyColumns, head);
+    const body = dock ? drawDock($, pageView, els, head, page !== 2) : page === 1 ? drawInline(pageView, els, e.props.bodyColumns, head) : drawInlineSections($, pageView, els, e.props.bodyColumns, head);
     // The feedback form sits at the foot of page two; Quick Notes fills page three.
     const foot = page === 3 ? drawNotes($, els) : page === 2 ? drawFeedback($, els) : [];
     return els.Box({flexDirection:'column', children:[...body, ...foot]});
@@ -628,17 +650,28 @@ function drawTabs({Box, Button}, current, choose) {
 function drawDock($, view, {Box, Text, Button}, head, titled = true) {
   // A lone dock pane gets no tab strip, so the frame shows no title; the body carries it instead.
   return [...head, ...view.sections.map(section => Box({flexDirection:'column', borderStyle:'round', borderColor:colorFor(section.tone), paddingX:1, children:[
-    ...(titled || section.meta || section.expandable ? [Box({flexDirection:'row', justifyContent:'space-between', children:[
+    ...(titled || section.meta ? [Box({flexDirection:'row', justifyContent:'space-between', children:[
       // No brackets: the host's Button draws "[ label ]", so only things you can press may wear them.
       ...(titled ? [Text({bold:true, color:colorFor(section.tone), wrap:'truncate', children:section.label})] : []),
       ...(section.meta ? [Text({dimColor:true, wrap:'truncate', children:section.meta})] : []),
-      ...(section.expandable ? [Button({key:'toggle-agents', label:agentsExpanded ? '收起子代理' : '展開子代理', onPress:() => { agentsExpanded = !agentsExpanded; redraw($); }})] : []),
+      ...(titled && section.toggle ? [toggleButton($, Button, section.toggle)] : []),
     ]})] : []),
     ...(section.id === 'inputs'
       ? (section.empty ? [Text({dimColor:true, wrap:'truncate', children:section.empty})] : inputRowNodes(section.rows, {Box, Text}, 0))
       : section.rows.map(row => labelled(Text, row, section.tone))),
     ...section.notes.map(note => Text({wrap:'wrap', color:colorFor(note.tone), dimColor:note.tone === 'muted', children:note.text})),
+    // With no title row, the button follows what it expands.
+    ...(!titled && section.toggle ? [toggleButton($, Button, section.toggle)] : []),
   ]}))];
+}
+
+/** The button a section carries to show or hide its extra lines. */
+function toggleButton($, Button, {id, expanded, open, close}) {
+  return Button({key:`toggle-${id}`, label:expanded ? close : open, onPress:() => {
+    if (id === 'agents') agentsExpanded = !agentsExpanded;
+    else permissionExpanded = !permissionExpanded;
+    redraw($);
+  }});
 }
 
 /** The 0.2.0 flat rows with colour added; used wherever height is scarce. */
@@ -659,7 +692,7 @@ function drawInline(view, els, bodyColumns, head) {
 }
 
 /** Pages two and three in the flat layout: each section's rows in order, with no heading; each row's own label says what it is. */
-function drawInlineSections(view, els, bodyColumns, head) {
+function drawInlineSections($, view, els, bodyColumns, head) {
   const {Text} = els;
   return [
     ...head,
@@ -667,6 +700,7 @@ function drawInlineSections(view, els, bodyColumns, head) {
     ...view.sections.flatMap(section => [
       ...section.rows.map(row => labelled(Text, row, section.tone)),
       ...section.notes.map(note => Text({wrap:'wrap', color:colorFor(note.tone), dimColor:note.tone === 'muted', children:note.text})),
+      ...(section.toggle ? [toggleButton($, els.Button, section.toggle)] : []),
     ]),
   ];
 }
