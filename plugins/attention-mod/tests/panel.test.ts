@@ -490,3 +490,107 @@ test('a slow model read does not undo the tokens counted while it was open',asyn
   expect(shown).toContain('claude-slow');
   expect(shown).toContain('輸入 9、輸出 9');
 });
+
+const statusTarget=(text,maxRows=5)=>({plugin:'attention-mod',surface:'terminal',component:'StatusLine',requestId:'status',props:{text,isManaged:false,isWorking:false,maxRows,columns:120}});
+/** A started panel whose values are all read, then folded in the dock. */
+const parkedPanel=async($,on,options={})=>{
+  const h=host(on,{cwd:()=>CWD,git:()=>linked('feat/x'),...options});
+  await begin($);
+  await h.clock.advance(5000);
+  const pane=await $.ui.mount(paneTarget());
+  await pane.press({key:'toggle-collapse'});
+  return {h,pane};
+};
+const plain=text=>text.replace(/\u001b\[[0-9;]*m/g,'');
+
+test('parked: the row is appended under the line the person already has',async($,on)=>{
+  const {h}=await parkedPanel($,on);
+  await $.ui.mount(statusTarget('mine \u001b[32mgreen\n\n'));
+  const drawn=h.record.statusLines.at(-1);
+  expect(drawn.startsWith('mine \u001b[32mgreen\n\u001b[0m')).toBe(true);
+  expect(drawn.split('\n').length).toBe(2);
+  expect(plain(drawn.split('\n')[1])).toBe('claude-haiku-5-5 | feat/x | feat-x | /attention 打開面板');
+  expect(drawn).toContain('\u001b[36mclaude-haiku-5-5\u001b[0m');
+});
+
+test('parked with no status line: the row stands alone',async($,on)=>{
+  const {h}=await parkedPanel($,on);
+  await $.ui.mount(statusTarget(null));
+  expect(h.record.statusLines.at(-1).split('\n').length).toBe(1);
+  expect(plain(h.record.statusLines.at(-1))).toContain('/attention 打開面板');
+});
+
+test('not parked: the status line is untouched',async($,on)=>{
+  const h=host(on);
+  await begin($);
+  await $.ui.mount(statusTarget('mine'));
+  await $.ui.mount({...statusTarget(null),requestId:'status-two'});
+  // The kit may draw a site more than once; whatever it drew must be what the engine was given.
+  expect([...new Set(h.record.statusLines)]).toEqual(['mine',null]);
+});
+
+test('parked and never asked for a status line: plain text is pinned after two ticks',async($,on)=>{
+  const {h}=await parkedPanel($,on);
+  await h.clock.advance(1000);
+  expect(h.record.statuses).toEqual([]);
+  await h.clock.advance(1000);
+  expect(h.record.statuses.at(-1)).toBe('claude-haiku-5-5 | feat/x | feat-x | /attention 打開面板');
+});
+
+test('no room: the two-line status stays as it was and plain text is pinned',async($,on)=>{
+  const {h}=await parkedPanel($,on);
+  await $.ui.mount(statusTarget('a\nb',2));
+  await h.clock.advance(2000);
+  expect(h.record.statusLines.at(-1)).toBe('a\nb');
+  expect(h.record.statuses.at(-1)).toContain('/attention 打開面板');
+});
+
+test('the coloured row and the pinned text are never both on screen',async($,on)=>{
+  const {h}=await parkedPanel($,on);
+  await h.clock.advance(2000);
+  expect(h.record.statuses.at(-1)).toContain('/attention');
+  const status=await $.ui.mount(statusTarget('mine'));
+  await h.clock.advance(1000);
+  await status.drawn();
+  expect(h.record.statuses.at(-1)).toBeUndefined();
+  await h.clock.advance(3000);
+  await status.drawn();
+  expect(h.record.statuses.at(-1)).toBeUndefined();
+});
+
+test('/attention leaves neither the row nor the pinned text behind',async($,on)=>{
+  const {h}=await parkedPanel($,on);
+  const status=await $.ui.mount(statusTarget('mine'));
+  await status.unmount();
+  await h.clock.advance(3000);
+  expect(h.record.statuses.at(-1)).toContain('/attention');
+  await $.command.run({command:'attention',args:'',origin:{kind:'composer'}});
+  expect(h.record.statuses.at(-1)).toBeUndefined();
+  await $.ui.mount({...statusTarget('mine'),requestId:'status-two'});
+  expect(h.record.statusLines.at(-1)).toBe('mine');
+});
+
+test('folding reads the session values at once instead of waiting for the fifth tick',async($,on)=>{
+  const h=host(on,{cwd:()=>CWD});
+  await begin($);
+  await h.clock.advance(1000);
+  const pane=await $.ui.mount(paneTarget('terminal','inline'));
+  await pane.press({key:'toggle-collapse'});
+  await h.clock.advance(1000);
+  expect(await renderedText(pane)).toContain('claude-haiku-5-5');
+});
+
+test('inline collapsed draws the coloured fields without the hint',async($,on)=>{
+  const h=host(on,{cwd:()=>CWD,git:()=>linked('feat/x'),usage:{startedAt:0,context:{percent:85,tokens:1,window:2},rateLimits:[]}});
+  await begin($);
+  await h.clock.advance(5000);
+  const pane=await $.ui.mount(paneTarget('terminal','inline'));
+  await pane.press({key:'toggle-collapse'});
+  const colours={};
+  const walk=node=>{ if(node && typeof node==='object'){ const kids=node.children??[]; if(node.type==='Text' && kids.length===1 && typeof kids[0]==='string') colours[kids[0]]=node.props?.color; kids.forEach(walk); } };
+  walk(await pane.drawn());
+  expect(colours['claude-haiku-5-5']).toBe('cyan');
+  expect(colours['feat/x']).toBe('magenta');
+  expect(colours['ctx 85%']).toBe('red');
+  expect(await renderedText(pane)).not.toContain('/attention');
+});

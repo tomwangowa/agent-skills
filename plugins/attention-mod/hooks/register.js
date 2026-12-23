@@ -7,9 +7,10 @@ import {colorFor} from './theme.js';
 import {VERSION} from './meta.js';
 import {entryFromAppend, OBSERVED_DOORS, SUMMARY_DOORS} from './inputs.js';
 import {buildTeamsLink, composeMessage, parseRecipient, recipientStatus, SETUP_STEPS, SETUP_HEADLINE, SETUP_COPY_HINT} from './feedback.js';
-import {GIT_ARGS, GIT_TIMEOUT_MS, FAILED_READ, parseWorktree, worktreeView} from './worktree.js';
+import {GIT_ARGS, GIT_TIMEOUT_MS, FAILED_READ, parseWorktree, worktreeView, rowBranch} from './worktree.js';
 import {noteEnded, agentsView} from './agents.js';
 import {EMPTY_TOKENS, addUsage} from './usage.js';
+import {statusSegments, segmentsAnsi, segmentsText} from './statusline.js';
 import {createNotes, keyFor, beginRead, loaded, loadFailed, edit, nextSave, saveStarted, saveSettled, switchKey, NOTE_LIMIT} from './notes.js';
 
 let state = createState(UNKNOWN_SESSION);
@@ -22,8 +23,12 @@ let closed = false;
 let collapsed = false;
 // Which page the panel shows (1 to 3). Like collapsed, it survives /clear and resume; only a reload returns it to page one.
 let page = 1;
-// Dock only: the dock cannot shrink, so folding it closes the pane and pins a status line instead.
+// Dock only: the dock cannot shrink, so folding it closes the pane and draws a one-line row in the status line instead.
 let parked = false;
+// Tick counts that decide between the coloured row and the plain-text stand-in; see syncParkedStatus.
+let parkedTick = 0;
+let rowDrawnTick = -Infinity;
+let statusPinned = false;
 let now = 0;
 let endingSessionId = null;
 let reconnecting = null;
@@ -77,22 +82,43 @@ const apply = event => {
 /** Keep observation failures from changing the caller's result. */
 function redraw($) {
   try { $.ui.invalidate('ui.render'); } catch {}
-  if (parked) pinStatus($);
+  if (parked) syncParkedStatus($);
 }
 
-/** The one-line stand-in for a parked pane: the wait when there is one, else the action. */
-function pinStatus($) {
+/** The values of the folded row, shared by the status line, the narrow folded pane and the plain-text stand-in. */
+function statusFacts() {
+  return {
+    waiting: state.waits.length ? collapsedLine(paneRows(state, now)).text : null,
+    model: session.model, effort: session.effort,
+    branch: rowBranch(worktreeRead, cwdNow), cwd: cwdNow,
+    percent: session.context?.percent ?? null,
+  };
+}
+
+/**
+ * While parked, exactly one of two forms is on screen. When the status line hook drew the row within the last tick, any
+ * pinned text is cleared. When it has not drawn for two ticks (no status line on this surface, managed settings, or no
+ * spare row) the same fields are pinned as plain text.
+ */
+function syncParkedStatus($) {
   try {
-    const line = collapsedLine(paneRows(state, now));
-    // No plugin name here: the host prefixes the line with it.
-    $.ui.status(`${line.label}：${line.text}（輸入 /attention 展開）`);
+    if (ticks - rowDrawnTick <= 1) {
+      if (statusPinned) { $.ui.status(undefined); statusPinned = false; }
+    } else if (ticks - parkedTick >= 2) {
+      // No plugin name here: the host prefixes the line with it.
+      $.ui.status(segmentsText(statusSegments(statusFacts(), {hint:true})));
+      statusPinned = true;
+    }
   } catch { /* A failed status line must not disturb the caller. */ }
 }
 
-/** Close the pane like a native × (so updates do not reopen it) and leave the status line behind. */
+/** Close the pane like a native × (so updates do not reopen it) and leave the one-line row behind. */
 async function park($) {
   parked = true;
-  pinStatus($);
+  parkedTick = ticks;
+  rowDrawnTick = -Infinity;
+  void refreshSession($);
+  redraw($);
   try { await $.ui.close({id:'attention-mod'}); } catch { /* A refused close leaves the pane open beside the status. */ }
 }
 
@@ -522,11 +548,34 @@ export function register(on, options) {
     // "/attention 2" picks a page; any other argument only opens the panel on the page it already shows.
     const next = pageFromArgs(e.args);
     if (next !== null) setPage($, next);
-    if (parked) { parked = false; try { $.ui.status(undefined); } catch {} }
+    if (parked) {
+      parked = false;
+      statusPinned = false;
+      try { $.ui.status(undefined); } catch {}
+      // Redraws the status line without the row.
+      redraw($);
+    }
     await $.ui.open({id:'attention-mod', title:`你到底在忙什麼 v${VERSION}`, rows:18, columns:48});
     return {};
   });
   on('ui.close', {id:'attention-mod'}, ($, e, next) => { closed = true; return next(e); });
+  // While parked, one coloured row goes under whatever the person's own status line printed.
+  on('ui.render', {component:'StatusLine'}, ($, e, next) => {
+    if (!parked) return next(e);
+    let text = null;
+    try {
+      const kept = (e.props.text ?? '').replace(/\n+$/, '');
+      const rows = kept ? kept.split('\n').length : 0;
+      if (rows + 1 <= e.props.maxRows) {
+        // The reset keeps a colour the person's script left open from bleeding into this row.
+        const row = '\u001b[0m' + segmentsAnsi(statusSegments(statusFacts(), {hint:true}));
+        text = kept ? `${kept}\n${row}` : row;
+      }
+    } catch { /* The person's status line is drawn unchanged. */ }
+    if (text === null) return next(e);
+    rowDrawnTick = ticks;
+    return next({...e, props:{...e.props, text}});
+  });
   on('ui.render', {component:'AskUserQuestion'}, ($, e, next) => {
     if (state.activities.some(a => a.id === e.requestId)) apply({type:'wait-start', id:e.requestId, kind:'question', at:now});
     return next(e);
@@ -539,11 +588,8 @@ export function register(on, options) {
     // Only the dock reliably has the height for bordered sections; any other placement keeps the compact layout.
     const dock = e.props.placement === 'dock';
     // The dock's height belongs to the host, so folding it would only leave a tall empty frame.
-    const header = drawHeader(view, els, dock ? () => park($) : () => { collapsed = !collapsed; redraw($); }, e.props.placement);
-    if (collapsed && !dock) {
-      const line = collapsedLine(view);
-      return els.Box({flexDirection:'column', children:[header, labelled(els.Text, line, line.tone, 'truncate')]});
-    }
+    const header = drawHeader(view, els, dock ? () => park($) : () => { collapsed = !collapsed; if (collapsed) void refreshSession($); redraw($); }, e.props.placement);
+    if (collapsed && !dock) return els.Box({flexDirection:'column', children:[header, drawFoldedRow(els)]});
     // The tab strip sits under the title in every expanded layout; each page then draws only its own sections.
     const head = [header, drawTabs(els, page, n => setPage($, n))];
     const pageView = {...view, sections: pageSections(view, page)};
@@ -613,6 +659,17 @@ function drawFeedback($, {Box, Text, Button, Input, Link}) {
     ] : []),
     Button({key:'close-feedback', label:'取消回饋', onPress:() => change(closedFeedback())}),
   ]})];
+}
+
+/** The status line's fields as coloured text, for a pane folded in place. No hint: the expand button is beside it. */
+function drawFoldedRow({Text}) {
+  const segments = statusSegments(statusFacts(), {hint:false});
+  if (!segments.length) return Text({dimColor:true, wrap:'truncate', children:'讀取中…'});
+  return Text({wrap:'truncate', children:segments.flatMap((segment, index) => [
+    ...(index ? [Text({dimColor:true, children:' | '})] : []),
+    Text({color:colorFor(segment.tone), bold:segment.bold, children:segment.text}),
+    ...(segment.note ? [Text({dimColor:true, children:` (${segment.note})`})] : []),
+  ])});
 }
 
 /** A dot then a coloured bold label, shared by both layouts so "● 動作：正在執行" reads the same. */

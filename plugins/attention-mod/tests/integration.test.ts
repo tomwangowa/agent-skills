@@ -342,8 +342,7 @@ test('the inline toggle folds the pane to a title and one status line, and expan
   const collapsed=await renderedText(pane);
   expect(collapsed).toContain('你到底在忙什麼？ v0.6.1');
   expect(collapsed).toContain('展開面板');
-  expect(collapsed).toContain('動作：尚未觀測到工作動作');
-  for(const hidden of ['目標：','外部輸入','需要你：']) expect(collapsed).not.toContain(hidden);
+  for(const hidden of ['目標：','外部輸入','需要你：','動作：','/attention']) expect(collapsed).not.toContain(hidden);
   expect(findNode(await pane.drawn(),n=>n.props?.key==='open-feedback')).toBeUndefined();
   expect((await pane.drawn()).children.length).toBe(2);
   // Inline can shrink its own frame, so folding neither closes the pane nor pins a status line.
@@ -357,16 +356,19 @@ test('the dock cannot shrink, so its toggle closes the pane and pins a one-line 
   const h=host(on);
   await begin($);
   const pane=await $.ui.mount(paneTarget('terminal','dock'));
+  await h.clock.advance(1000);
   await pane.press({key:'toggle-collapse'});
   expect(h.record.closes).toEqual(['attention-mod']);
-  const line=h.record.statuses.at(-1);
+  // Nothing draws the status line here, so the plain-text stand-in appears after two ticks.
+  expect(h.record.statuses).toEqual([]);
+  await h.clock.advance(2000);
   // The host already prefixes the line with the plugin name, so repeating it only costs width.
-  expect(line).toBe('動作：尚未觀測到工作動作（輸入 /attention 展開）');
+  expect(h.record.statuses.at(-1)).toBe('claude-haiku-5-5 | feat-x | /attention 打開面板');
   // Closed like a native ×: later updates must not reopen it.
   await prompt($,'task');
   await h.clock.advance(1000);
   expect(h.record.opens.length).toBe(1);
-  expect(h.record.statuses.at(-1)).toContain('動作：');
+  expect(h.record.statuses.at(-1)).toContain('/attention 打開面板');
 });
 test('the pinned status follows the state and swaps to the wait that needs the user',async($,on)=>{
   const h=host(on,{tool:()=>new Promise(()=>{})});
@@ -374,8 +376,9 @@ test('the pinned status follows the state and swaps to the wait that needs the u
   const pane=await $.ui.mount(paneTarget('terminal','dock'));
   await pane.press({key:'toggle-collapse'});
   void $.tool.call({tool:'Bash',command:'ls',tool_use_id:'b'});
-  await h.clock.advance(1000);
-  expect(h.record.statuses.at(-1)).toContain('正在執行');
+  await h.clock.advance(2000);
+  // A running tool is not a wait, so the row says nothing about needing the person.
+  expect(h.record.statuses.at(-1)).not.toContain('需要你');
   void $.tool.call({tool:'AskUserQuestion',questions:[],tool_use_id:'q'});
   await h.clock.settle();
   const question=await $.ui.mount({plugin:'attention-mod',surface:'terminal',component:'AskUserQuestion',requestId:'q',props:{tool:'AskUserQuestion',questions:[]}});
@@ -388,6 +391,7 @@ test('/attention brings a parked dock pane back and clears the status line',asyn
   await begin($);
   const pane=await $.ui.mount(paneTarget('terminal','dock'));
   await pane.press({key:'toggle-collapse'});
+  await h.clock.advance(2000);
   await $.command.run({command:'attention',args:'',origin:{kind:'composer'}});
   expect(h.record.opens.length).toBe(2);
   expect(h.record.statuses.some(text=>text!==undefined)).toBe(true);
@@ -403,8 +407,8 @@ test('a parked status line is pinned again after a session clear',async($,on)=>{
   await pane.press({key:'toggle-collapse'});
   await $.session.end({reason:'clear',sessionId:'session-one',resume:{}});
   h.setSession('session-two');
-  await h.clock.advance(2000);
-  expect(h.record.statuses.at(-1)).toContain('動作：');
+  await h.clock.advance(3000);
+  expect(h.record.statuses.at(-1)).toContain('/attention 打開面板');
 });
 test('a dock pane ignores the inline fold, since folding would only leave a tall empty frame',async($,on)=>{
   host(on);
@@ -430,6 +434,7 @@ test('a collapsed pane still surfaces a pending question as the need-you line',a
   const shown=await renderedText(pane);
   expect(shown).toContain('需要你：有問題等你回答');
   expect(shown).not.toContain('動作：');
+  expect(shown).not.toContain('/attention');
   await question.unmount();
 });
 test('collapsed state survives a session clear and returns to expanded only on reload',async($,on)=>{

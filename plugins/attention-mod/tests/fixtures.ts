@@ -6,7 +6,7 @@ export const paneTarget=(surface='terminal',placement='dock',requestId='attentio
 export function host(on, options={}) {
   const clock=mock.clock(on);
   // `ops` keeps reads and writes in the order they happened, so a test can check one came before another.
-  const record={opens:[],prompts:[],models:[],commands:[],closes:[],statuses:[],usage:[],stored:[],sets:[],deletes:[],ops:[]};
+  const record={opens:[],prompts:[],models:[],commands:[],closes:[],statuses:[],statusLines:[],usage:[],stored:[],sets:[],deletes:[],ops:[]};
   let sessionId='session-one';
   on('session.id',()=>({value:sessionId}));
   on('session.messages',()=>options.readMessages ? options.readMessages() : {value:options.messages ?? []});
@@ -29,7 +29,8 @@ export function host(on, options={}) {
   on('state.get',{plugin:'engine',key:'mode'},async()=>({value:{value:typeof options.mode === 'function' ? await options.mode() : options.mode ?? 'default',version:1}}));
   on('ui.close',($,e)=>{record.closes.push(e.id);return {value:undefined};});
   on('ui.status',($,e)=>{record.statuses.push(e.text);return {value:undefined};});
-  on('ui.render',($,e)=>e.component === 'AskUserQuestion' ? {type:'engine',ref:1} : $.ui.resolve(e).Text({children:'native-component'}));
+  // The status line's bottom records the text that reached the engine, after the panel's hook had its turn.
+  on('ui.render',($,e)=>{ if(e.component === 'StatusLine') record.statusLines.push(e.props.text); return e.component === 'AskUserQuestion' ? {type:'engine',ref:1} : $.ui.resolve(e).Text({children:'native-component'}); });
   on('model.complete',($,e)=>{record.models.push({request:e,at:clock.now()});return options.model ? options.model(e) : {value:{isAnswered:false,reason:'empty-reply',usage:{}}};});
   // The session reads of page two. Defaults: a model name, no rate-limit reading, no context breakdown.
   // `usage` may be a function, so a test can make a later read fail.
