@@ -18,8 +18,8 @@ Without `--output` the report goes to `~/.claude/audits/<skill>-audit-report.md`
 The next audit of a skill with the same name replaces that file; give each run a
 different `--output` path to keep both.
 When a run prints `Report saved to:`, exit code 1 means at least one Critical
-finding. A run without that line wrote no new report: most such runs exit 1, but
-`--output` with no value exits 0.
+finding. A run without that line did not finish, whatever its exit code; a file at
+the report path may then be older or incomplete.
 
 From Claude Code or Codex, ask "audit the <name> skill".
 

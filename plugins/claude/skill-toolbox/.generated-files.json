@@ -2,15 +2,15 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "6f945115160840b5e4db82fb6706890a44511288d3664a13239bf21cd283aab7"
+      "sha256": "b1929ef5de442fc0a04627e513abc9bfeab281b6cd726123a785ff5460700590"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "d6ce8ee9e84b22e317d1d5a30467d285a75411f47feec54bf5973c9820ef2ac4"
+      "sha256": "607a213124db664ab7240d30dbc928f1386be294e666cb2956072ac5d6b40d94"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "30187cc4f253dc973aa841e23ec67d1d67810e5073c6288b98bc6ab7818e3ddb"
+      "sha256": "6287ccf5a6e04d3412c9d9a94dc189230d3f844afddddca25f0f9a2da0020a54"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -58,11 +58,11 @@
     },
     "skills/skill-auditor/README.md": {
       "mode": 420,
-      "sha256": "061e575e91a9dca9a750d5f8ff838e9d89a0cf5cd7dad4e2d79a2fc1e4d15f90"
+      "sha256": "fbd556d93c7e27be05e28e781c246ab3f510acf5c6c891e6524bee211299a079"
     },
     "skills/skill-auditor/SKILL.md": {
       "mode": 420,
-      "sha256": "a45d985f0ef5711f35a8c9dabac4b88398667942acc25b961b85d5ad64822c87"
+      "sha256": "897770600c2272663f0e5bd5918d19015c0eefa13bbcf1b907d0f6b68e672f82"
     },
     "skills/skill-auditor/examples/README.md": {
       "mode": 420,
@@ -70,7 +70,7 @@
     },
     "skills/skill-auditor/scripts/audit_skill.sh": {
       "mode": 493,
-      "sha256": "d99b286e1ec1a217e7a75334728e265cac2aa79c2f499f566b3f86ec15760399"
+      "sha256": "b732cb7703bb25f2e8c1820b6bc7008d918975eeedb85af7cf247129b90fe2f2"
     },
     "skills/skill-router/SKILL.md": {
       "mode": 420,

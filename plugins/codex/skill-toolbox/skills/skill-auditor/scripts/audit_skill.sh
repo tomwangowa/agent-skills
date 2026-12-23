@@ -65,6 +65,11 @@ while [[ $# -gt 0 ]]; do
             usage
             ;;
         -o|--output)
+            # Check first: on bash 3.2 a set -u abort leaves the EXIT trap exiting 0.
+            if [[ $# -lt 2 ]]; then
+                echo -e "${RED}Error: $1 requires a file path${NC}"
+                usage
+            fi
             REPORT_FILE="$2"
             shift 2
             ;;
