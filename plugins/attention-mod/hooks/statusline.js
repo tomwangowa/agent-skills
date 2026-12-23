@@ -29,8 +29,8 @@ export function statusSegments({waiting, model, effort, branch, cwd, percent}, {
   const add = (key, text, tone, extra = {}) => { if (text) segments.push({key, text, tone, ...extra}); };
   if (clean(waiting)) add('waiting', `需要你：${clean(waiting)}`, 'warning', {bold:true});
   add('model', clean(model), 'model', clean(effort) ? {note:clean(effort)} : {});
-  add('branch', clean(branch), 'branch');
   if (clean(cwd)) add('dir', folderName(clean(cwd)), null, {bold:true});
+  add('branch', clean(branch), 'branch');
   if (Number.isFinite(percent)) add('context', `ctx ${Math.round(percent)}%`, contextTone(percent));
   if (hint) add('hint', '/attention 打開面板', null, {dim:true});
   return segments;

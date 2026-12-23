@@ -5,8 +5,8 @@ const full = {waiting:'有問題等你回答', model:'claude-opus-5-6', effort:'
 const empty = {waiting:null, model:null, effort:null, branch:null, cwd:null, percent:null};
 
 test('fields come in order and plain text joins them', () => {
-  expect(statusSegments(full,{hint:true}).map(s=>s.key)).toEqual(['waiting','model','branch','dir','context','hint']);
-  expect(segmentsText(statusSegments(full,{hint:true}))).toBe('需要你：有問題等你回答 | claude-opus-5-6 (high) | main | agent-skills | ctx 12% | /attention 打開面板');
+  expect(statusSegments(full,{hint:true}).map(s=>s.key)).toEqual(['waiting','model','dir','branch','context','hint']);
+  expect(segmentsText(statusSegments(full,{hint:true}))).toBe('需要你：有問題等你回答 | claude-opus-5-6 (high) | agent-skills | main | ctx 12% | /attention 打開面板');
 });
 
 test('missing values drop their field', () => {
