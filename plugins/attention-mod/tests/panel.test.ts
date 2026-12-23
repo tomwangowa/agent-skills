@@ -509,7 +509,7 @@ test('parked: the row is appended under the line the person already has',async($
   const drawn=h.record.statusLines.at(-1);
   expect(drawn.startsWith('mine \u001b[32mgreen\n\u001b[0m')).toBe(true);
   expect(drawn.split('\n').length).toBe(2);
-  expect(plain(drawn.split('\n')[1])).toBe('claude-haiku-5-5 | feat/x | feat-x | /attention 打開面板');
+  expect(plain(drawn.split('\n')[1])).toBe('claude-haiku-5-5 | feat-x | feat/x | /attention 打開面板');
   expect(drawn).toContain('\u001b[36mclaude-haiku-5-5\u001b[0m');
 });
 
@@ -534,7 +534,7 @@ test('parked and never asked for a status line: plain text is pinned after two t
   await h.clock.advance(1000);
   expect(h.record.statuses).toEqual([]);
   await h.clock.advance(1000);
-  expect(h.record.statuses.at(-1)).toBe('claude-haiku-5-5 | feat/x | feat-x | /attention 打開面板');
+  expect(h.record.statuses.at(-1)).toBe('claude-haiku-5-5 | feat-x | feat/x | /attention 打開面板');
 });
 
 test('no room: the two-line status stays as it was and plain text is pinned',async($,on)=>{

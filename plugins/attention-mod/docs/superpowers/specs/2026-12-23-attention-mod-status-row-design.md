@@ -13,8 +13,10 @@
 
 ## 收起行
 
+0.7.1（2026-12-23）起目錄排在 branch 前面，是使用者實際看過 0.7.0 後的決定。
+
 ```
-需要你：… | claude-opus-5-6 (high) | main | agent-skills | ctx 12% | /attention 打開面板
+需要你：… | claude-opus-5-6 (high) | agent-skills | main | ctx 12% | /attention 打開面板
 ```
 
 | 欄位 | 顏色 | 何時省略 |
@@ -22,8 +24,8 @@
 | `需要你：…` | 黃色粗體 | 沒有在等使用者回覆 |
 | model | 青色 | 讀不到 |
 | `(effort)` | 暗色 | model 沒有 effort |
-| branch | 洋紅 | 非 git、沒有 commit、讀取失敗、目錄剛換還沒重讀。分離 HEAD 顯示 `分離 HEAD` |
 | 目錄（只取資料夾名） | 終端預設色、粗體 | 讀不到 |
+| branch | 洋紅 | 非 git、沒有 commit、讀取失敗、目錄剛換還沒重讀。分離 HEAD 顯示 `分離 HEAD` |
 | `ctx N%` | 綠（<60）、黃（60–79）、紅（≥80） | 第一次回應前沒有數字 |
 | `/attention 打開面板` | 暗色 | 窄終端機的收起畫面（旁邊已有「展開面板」） |
 
