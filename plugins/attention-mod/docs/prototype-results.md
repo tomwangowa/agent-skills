@@ -183,4 +183,6 @@ NOT VERIFIED（尚未在真機驗證，不可講成已驗證）：
 NOT VERIFIED：
 
 - 從 marketplace 安裝後的行為。
+- 面板收起時跳出的是提問對話框（不是授權對話框）時，彩色行和純文字狀態會不會同時出現。
+- 原生 Windows：路徑格式只用測試輸入驗證過。
 - Team 或 Enterprise、且有 managed settings 的機器上，`$.state.get` 與 `StatusLine` hook 是否可用。

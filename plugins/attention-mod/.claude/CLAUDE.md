@@ -58,7 +58,7 @@ attention-mod 只在 agent-skills 的 `plugins/attention-mod/` 開發（2026-10-
 
 ## 測試
 
-測試用 `claude-code/testing` kit。`tests/fixtures.ts` 的 `host(on, options)` 把原生 host 全部 stub 掉，搭配 `mock.clock`，並在 `record` 收集 `models`／`opens`／`prompts`／`commands`；`options.model`、`options.tool`、`options.readMessages` 可注入慢回應、失敗或特定對話。`options.git`、`options.cwd`、`options.agents` 注入工作樹與子代理的讀取；沒有給時兩個區塊隱藏，既有測試的版面不變。測試不會真的呼叫模型或執行 Bash。
+測試用 `claude-code/testing` kit。`tests/fixtures.ts` 的 `host(on, options)` 把原生 host 全部 stub 掉，搭配 `mock.clock`，並在 `record` 收集 `models`／`opens`／`prompts`／`commands`；`options.model`、`options.tool`、`options.readMessages` 可注入慢回應、失敗或特定對話。`options.git`、`options.cwd`、`options.agents` 注入工作樹與子代理的讀取；沒有給時子代理區塊隱藏；工作目錄區塊只在第二頁，一定會畫（沒有 git stub 時寫「不是 git 資料夾」）。`options.mode`、`options.step` 注入權限模式與 `turn.step` 的 usage。測試不會真的呼叫模型或執行 Bash。
 
 既有慣例：斷言實際行為，例如模型請求數與時間、`JSON.parse(request.prompt)` 裡的 sources、`mounted.drawn()` 的畫面，不只比對 mock 的回傳字串。新回歸案例先寫出會失敗的測試再修。
 

@@ -38,3 +38,8 @@ test('ansi colours each field and resets after it', () => {
   expect(out).toContain('\u001b[2m | \u001b[0m');
   expect(out).toContain('\u001b[2m/attention 打開面板\u001b[0m');
 });
+
+test('a Windows path shows its folder name, and a backslash inside a POSIX name is left alone', () => {
+  const dir = cwd => segmentsText(statusSegments({...empty, cwd},{hint:false}));
+  expect(['C:\\work\\me\\proj','C:/work/me/proj','\\\\host\\share\\proj','/a/odd\\name'].map(dir)).toEqual(['proj','proj','proj','odd\\name']);
+});

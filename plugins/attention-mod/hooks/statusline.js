@@ -17,7 +17,8 @@ export function contextTone(percent) {
 
 const clean = value => value == null ? '' : stripControls(value);
 
-const folderName = cwd => cwd.split('/').filter(Boolean).pop() ?? '/';
+/** Only a Windows path is split on backslashes: in a POSIX path a backslash is part of the name. */
+const folderName = cwd => cwd.split(/^(?:[A-Za-z]:|\\\\)/.test(cwd) ? /[\\/]/ : '/').filter(Boolean).pop() ?? '/';
 
 /**
  * Fields in drawing order; one with no value is left out. The waiting field comes first and the hint last, so a narrow

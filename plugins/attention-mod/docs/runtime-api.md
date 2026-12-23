@@ -1,7 +1,7 @@
 # 本機 API 契約
 
 取得方式：以最小空 Mod 啟動 `claude --plugin-dir .`，未提交模型提示。
-本機產生檔：`.claude-plugin/types/claude-code/index.d.ts`，第一行標示 2.1.288。`agent.list`、`process.run`、`session.cwd` 依 2.1.310 的型別檔整理（見下）；`$.store`、`$.session.model()`、`$.session.usage()`、`turn.step` 依 2.1.312 的型別檔整理（目標版本 2.1.312，見 CLAUDE.md）。2.1.288 未確認有這些項目。0.7.0 起目標版本是 2.1.357，`$.state.get` 的 `mode` 與 `StatusLine` render 依 2.1.357 的型別檔與實測整理。
+本機產生檔：`.claude-plugin/types/claude-code/index.d.ts`，第一行標示 2.1.288。`agent.list`、`process.run`、`session.cwd` 依 2.1.310 的型別檔整理（見下）；`$.store`、`$.session.model()`、`$.session.usage()`、`turn.step` 依 2.1.312 的型別檔整理。2.1.288 未確認有這些項目。0.7.0 起目標版本是 2.1.357，`$.state.get` 的 `mode` 與 `StatusLine` render 依 2.1.357 的型別檔與實測整理。
 
 - `model.complete(request, { signal? })`：回傳 `ModelCompleteResult`；成功有 `isAnswered/text/usage`，失敗有 `isAnswered: false/reason/usage`。可設定 `maxTokens/timeoutMs`；拒絕送出的請求可能 reject。
 - `session.messages()`：主對話的 `role/text/toolUses/toolResults?`，沒有穩定 row id；初次重建產生本地來源識別。即時 `session.append` 有 `uuid/door/origin/agentId?/message.content`，可識別追加列與子代理。

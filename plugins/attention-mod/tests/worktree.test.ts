@@ -80,3 +80,8 @@ test('a long path with CJK characters and spaces comes back whole', ()=>{
   const long='/repo/工作 樹/'+'x'.repeat(100);
   expect(worktreeView(linkedRead({cwd:long}),long).path).toBe(long);
 });
+
+test('git on Windows prints drive-letter directories, which are absolute', ()=>{
+  expect(parseWorktree('C:/p/.git\nC:/p/.git\nmain\n',0)).toEqual({state:'main',branch:'main',detached:false,commonDir:'C:/p/.git'});
+  expect(parseWorktree('C:/p/.git\nC:/p/.git\nHEAD\n',128).state).toBe('unborn');
+});

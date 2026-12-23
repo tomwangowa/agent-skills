@@ -53,8 +53,8 @@ export function actionDot(state) {
 }
 
 /**
- * Observed state as sections; tones stay semantic so each layout picks its own colours. The worktree and subagent
- * sections appear only when the caller passes something for them, so a read that is not available keeps the 0.2.0 layout.
+ * Observed state as sections; tones stay semantic so each layout picks its own colours. The worktree, subagent and
+ * session sections appear only when the caller passes something for them.
  */
 export function paneRows(state, now, extras = {}) {
   const {worktree = null, agents = null, agentsExpanded = false, permissionExpanded = false, session = null} = extras;
@@ -148,8 +148,8 @@ export function sectionById(view, id) {
 }
 
 /**
- * The one status row a collapsed pane keeps: the pending wait when there is one, otherwise the
- * action. A collapsed pane that hid a waiting question would defeat what the pane is for.
+ * The pending wait when there is one, otherwise the action. The folded row takes its 需要你 text from here: a folded
+ * panel that hid a waiting question would defeat what the panel is for.
  */
 export function collapsedLine(view) {
   const live = sectionById(view, 'live');

@@ -11,6 +11,9 @@ export const GIT_TIMEOUT_MS = 2000;
 /** A read that could not finish: the row stays and says so, rather than disappearing. */
 export const FAILED_READ = Object.freeze({state: 'unreadable', branch: null, detached: false, commonDir: null});
 
+/** git prints `/…` on macOS and Linux, and `C:/…` or `//host/…` on Windows. */
+const isAbsolute = dir => /^(?:\/|[A-Za-z]:\/)/.test(dir ?? '');
+
 /**
  * Turns git's output into a read. A linked worktree has its own git dir, which differs from the common dir; the main
  * checkout's two are the same. Exit 128 is either "not a repository" (nothing printed) or a repository with no commit
@@ -21,12 +24,12 @@ export function parseWorktree(stdout, exitCode) {
   const [gitDir, commonDir, branch] = String(stdout).split('\n');
   if (exitCode === 128) {
     // commonDir stays null for both, so Quick Notes keeps keying these directories by their path.
-    return {state: gitDir?.startsWith('/') ? 'unborn' : 'not-git', branch: null, detached: false, commonDir: null};
+    return {state: isAbsolute(gitDir) ? 'unborn' : 'not-git', branch: null, detached: false, commonDir: null};
   }
   if (exitCode !== 0) return FAILED_READ;
   // A relative directory means git did not apply --path-format=absolute. Reading it as a path would mislabel the
   // checkout, so the row says unreadable instead.
-  if (!gitDir?.startsWith('/') || !commonDir?.startsWith('/') || !branch) return FAILED_READ;
+  if (!isAbsolute(gitDir) || !isAbsolute(commonDir) || !branch) return FAILED_READ;
   const detached = branch === 'HEAD';
   return {state: gitDir === commonDir ? 'main' : 'linked', branch: detached ? null : branch, detached, commonDir};
 }
