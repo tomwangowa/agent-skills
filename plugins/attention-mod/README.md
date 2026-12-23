@@ -4,7 +4,7 @@ Claude Code Attention Mod 的本機原型。回到目前工作階段時，面板
 
 ## 安裝
 
-需要 Claude Code 2.1.357 以上（權限模式與狀態列兩個介面只在這一版確認過，更舊的版本可能整個 Mod 載不進來）。只在 macOS 上跑過；Windows 的路徑格式有處理，但沒有實機驗證。在終端機執行：
+需要 Claude Code 2.1.352 以上（2.1.352 驗過載入、測試和讀取權限模式；畫面只在 2.1.357 實機看過；更舊的版本沒有驗證）。只在 macOS 上跑過；Windows 的路徑格式有處理，但沒有實機驗證。在終端機執行：
 
 ```sh
 claude plugin marketplace add tomwangowa/agent-skills
@@ -18,7 +18,14 @@ claude plugin disable attention-mod@tomwangowa
 claude plugin uninstall attention-mod@tomwangowa
 ```
 
-要更新到新版本，執行 `claude plugin update attention-mod@tomwangowa`，重新啟動 Claude Code 後生效。
+要更新到新版本，兩個指令都要跑（只跑第二個，會拿舊的清單比對，回報「已是最新版」）：
+
+```sh
+claude plugin marketplace update tomwangowa
+claude plugin update attention-mod@tomwangowa
+```
+
+重新啟動 Claude Code 後生效。這個 marketplace 預設不會自動更新；想自動更新，在 Claude Code 輸入 `/plugin`，到 Marketplaces 分頁選 `tomwangowa` 開啟。
 
 Mod 不在 sandbox 裡執行，會以你的使用者權限跑在 Claude Code 裡，安裝前請先看過 `hooks/` 的程式碼。
 

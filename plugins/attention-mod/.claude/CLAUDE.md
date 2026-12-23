@@ -54,7 +54,7 @@ claude --plugin-dir "$PWD"          # 實際載入 Mod 試用，面板沒出現�
 
 改了 hooks 行為就要升版號。Claude Code 的 plugin cache 以版號當目錄名，版號沒變時 `claude plugin update` 不會拉新程式碼（0.4.0 的標題版號與 3 筆上限合併後沒出現，就是漏升版號）。
 
-attention-mod 只在 agent-skills 的 `plugins/attention-mod/` 開發（2026-10-07 起不再使用 subtree，見 `docs/decisions/2026-10-07-single-repo.md`）。`docs/superpowers/` 下舊計畫裡的 `git subtree pull` 步驟是歷史紀錄，不要照做。改完在 agent-skills 提 PR；合併後執行 `claude plugin update attention-mod@tomwangowa` 並重新啟動 Claude Code。
+attention-mod 只在 agent-skills 的 `plugins/attention-mod/` 開發（2026-10-07 起不再使用 subtree，見 `docs/decisions/2026-10-07-single-repo.md`）。`docs/superpowers/` 下舊計畫裡的 `git subtree pull` 步驟是歷史紀錄，不要照做。改完在 agent-skills 提 PR；合併後依序執行 `claude plugin marketplace update tomwangowa`、`claude plugin update attention-mod@tomwangowa`，再重新啟動 Claude Code。
 
 ## 測試
 
