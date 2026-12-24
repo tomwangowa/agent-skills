@@ -53,6 +53,8 @@
 
 狀態列、窄視窗的收起畫面、純文字退路用同一份計算結果，分隔符號一致。
 
+> 0.9.0 補充：`separator` 多一個選項 `圖示`，見 `docs/decisions/2026-12-24-separator-icons.md`；theme 增為七個，Theme 頁每個 theme 改成兩行，見 `docs/decisions/2026-12-24-five-more-themes.md`。
+
 ## 設定（`userConfig`，都出現在 `/config`）
 
 | key | 選項 | 預設值 |

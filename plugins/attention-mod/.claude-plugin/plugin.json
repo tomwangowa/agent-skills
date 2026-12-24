@@ -1,6 +1,6 @@
 {
   "name": "attention-mod",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "A source-backed attention panel for the current Claude Code session.",
   "author": {
     "name": "Tom"
@@ -19,7 +19,12 @@
       "description": "背景是深色時，面板與收起行用這個配色。面板第三頁「Theme」可以先看預覽。",
       "options": [
         "預設",
-        "暖流"
+        "暖流",
+        "Catppuccin",
+        "Dracula",
+        "Tokyo Night",
+        "Everforest",
+        "Rosé Pine"
       ],
       "default": "預設"
     },
@@ -29,7 +34,12 @@
       "description": "背景是淺色時，面板與收起行用這個配色。面板第三頁「Theme」可以先看預覽。",
       "options": [
         "預設",
-        "暖流"
+        "暖流",
+        "Catppuccin",
+        "Dracula",
+        "Tokyo Night",
+        "Everforest",
+        "Rosé Pine"
       ],
       "default": "預設"
     },
@@ -47,14 +57,15 @@
     "separator": {
       "type": "string",
       "title": "收起行的分隔符號",
-      "description": "收起行各欄位之間的符號。「跟著 theme」：預設用 |，暖流用 ‹‹‹。",
+      "description": "收起行各欄位之間的符號。「跟著 theme」：「預設」用 |，其他 theme 用 ‹‹‹。「圖示」需要 Nerd Font 字型，請自行下載並設成終端機字型：https://www.nerdfonts.com/font-downloads",
       "options": [
         "跟著 theme",
         "‹‹‹",
         "<<",
         "/",
         "|",
-        "~~"
+        "~~",
+        "圖示"
       ],
       "default": "跟著 theme"
     }
