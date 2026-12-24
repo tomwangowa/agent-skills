@@ -328,8 +328,9 @@ async function refreshSession($) {
 }
 
 /**
- * The directory read that picks the note's key, run once the directory has moved on since the last read. It shares
- * readBranch's one-read-at-a-time gate and leaves the worktree row alone, so that row keeps waiting for the next turn.
+ * The read for a directory the session has moved to since the last one. It picks the note's key and the branch, so a cd
+ * in the middle of a long turn does not leave the row without a branch until the turn ends. It shares readBranch's
+ * one-read-at-a-time gate.
  */
 async function readKey($) {
   if (branchInFlight) return;
@@ -337,9 +338,12 @@ async function readKey($) {
   const {epoch, sessionId} = state;
   try {
     const read = await branchRead($);
-    if (state.epoch === epoch && state.sessionId === sessionId) { keyRead = read; void bindNotes($); }
+    // A read of a directory the session has left again is dropped whole: the last read may still fit the directory it
+    // is back in, and if not, the next tick reads the new one.
+    const left = cwdNow && read?.cwd !== cwdNow;
+    if (!left && state.epoch === epoch && state.sessionId === sessionId) { worktreeRead = read; keyRead = read; void bindNotes($); }
   }
-  catch { /* A read that cannot run leaves the note as it was. */ }
+  catch { /* A read that cannot run leaves the note and the row as they were. */ }
   finally {
     branchInFlight = false;
     // A turn that started during this read still needs its own worktree read.
