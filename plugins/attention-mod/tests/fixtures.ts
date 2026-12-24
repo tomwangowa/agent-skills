@@ -6,7 +6,7 @@ export const paneTarget=(surface='terminal',placement='dock',requestId='attentio
 export function host(on, options={}) {
   const clock=mock.clock(on);
   // `ops` keeps reads and writes in the order they happened, so a test can check one came before another.
-  const record={opens:[],prompts:[],models:[],commands:[],closes:[],statuses:[],statusLines:[],usage:[],stored:[],sets:[],deletes:[],ops:[]};
+  const record={opens:[],prompts:[],models:[],commands:[],closes:[],statuses:[],statusLines:[],usage:[],stored:[],sets:[],deletes:[],ops:[],configSets:[],ui:options.ui};
   let sessionId='session-one';
   on('session.id',()=>({value:sessionId}));
   on('session.messages',()=>options.readMessages ? options.readMessages() : {value:options.messages ?? []});
@@ -27,6 +27,9 @@ export function host(on, options={}) {
   on('agent.list',async()=>({value:options.agents ? await options.agents() : null}));
   // The permission mode the engine keeps; `mode` may be a function, so a test can make the read fail.
   on('state.get',{plugin:'engine',key:'mode'},async()=>({value:{value:typeof options.mode === 'function' ? await options.mode() : options.mode ?? 'default',version:1}}));
+  // The view kept across a reload: `ui` is what an earlier load stored, or a function that may throw; `record.ui` is the stored view now.
+  on('state.get',{plugin:'attention-mod',key:'ui'},()=>({value:{value:typeof record.ui === 'function' ? record.ui() : record.ui,version:1}}));
+  on('state.set',{plugin:'attention-mod',key:'ui'},($,e)=>{ record.ui=e.value; return {value:{isSet:true,version:2}}; });
   on('ui.close',($,e)=>{record.closes.push(e.id);return {value:undefined};});
   on('ui.status',($,e)=>{record.statuses.push(e.text);return {value:undefined};});
   // The status line's bottom records the text that reached the engine, after the panel's hook had its turn.
@@ -37,6 +40,9 @@ export function host(on, options={}) {
   // `sessionModel` may be a function, so a test can hold the read open.
   on('session.model',async()=>{ if(options.modelFails) throw new Error('model read failed'); const model = typeof options.sessionModel === 'function' ? await options.sessionModel() : options.sessionModel; return {value:model ?? 'claude-haiku-5-5'}; });
   on('session.usage',($,e)=>{ record.usage.push(e); const usage = typeof options.usage === 'function' ? options.usage() : options.usage; return {value:usage ?? {startedAt:0, context:{window:200000}, rateLimits:[]}}; });
+  // The /config menu: `configRows` gives its rows and may throw; `configSet` answers a write, which is accepted by default.
+  on('config.list',async()=>({value:options.configRows ? await options.configRows() : []}));
+  on('config.set',async($,e)=>{ record.configSets.push({key:e.key,value:e.value}); record.ops.push(`config ${e.key}`); return options.configSet ? await options.configSet(e) : {value:e.value}; });
   // Quick Notes' store, as a test host: `store` answers a read of one key; the keys read are recorded.
   on('store.get', async ($, e) => { record.stored.push(e.key); record.ops.push(`get ${e.key}`); return {value: options.store ? await options.store(e.key) : undefined}; });
   // `storeWriteFails` makes every write reject, so a test can see the panel report it. An attempt is recorded in `ops` before the rejection, so a test can count retries.

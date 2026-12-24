@@ -305,18 +305,18 @@ test('the command argument picks the page: 2 turns to the worktree page, 9 chang
 test('the command description names the page argument',async($,on)=>{
   const h=host(on);
   await begin($);
-  expect(h.record.commands[0].description).toBe('開啟目前工作脈絡面板；/attention 1–3 切頁');
+  expect(h.record.commands[0].description).toBe('開啟目前工作脈絡面板；/attention 1–4 切頁');
 });
 
-test('two tabs carry the digit hotkeys in order, Quick Notes has none, and the current page is marked with a dot',async($,on)=>{
+test('three tabs carry the digit hotkeys in order, Quick Notes has none, and the current page is marked with a dot',async($,on)=>{
   host(on);
   await begin($);
   const pane=await $.ui.mount(paneTarget('terminal','inline'));
   const tabs=async()=>(await nodesOf(pane,'Button')).filter(b=>b.props.hotkey).map(b=>b.props);
-  expect((await tabs()).map(p=>p.hotkey)).toEqual(['1','2']);
-  expect((await tabs()).map(p=>p.label)).toEqual(['● 即時','更多']);
+  expect((await tabs()).map(p=>p.hotkey)).toEqual(['1','2','3']);
+  expect((await tabs()).map(p=>p.label)).toEqual(['● 即時','更多','Theme']);
   await pane.press({key:'page-2'});
-  expect((await tabs()).map(p=>p.label)).toEqual(['即時','● 更多']);
+  expect((await tabs()).map(p=>p.label)).toEqual(['即時','● 更多','Theme']);
 });
 
 // The three groups on page two are told apart by their row labels, so the headings are gone.
@@ -377,7 +377,7 @@ test('the page survives a session clear, as the fold does',async($,on)=>{
   await pane.press({key:'page-2'});
   await $.session.end({reason:'clear',sessionId:'session-one',resume:{}});
   const labels=(await nodesOf(pane,'Button')).filter(b=>b.props.hotkey).map(b=>b.props.label);
-  expect(labels).toEqual(['即時','● 更多']);
+  expect(labels).toEqual(['即時','● 更多','Theme']);
 });
 
 const usageOf=(input,output,read,write)=>({input_tokens:input,output_tokens:output,cache_read_input_tokens:read,cache_creation_input_tokens:write,model:'m'});
@@ -626,4 +626,178 @@ test('the pinned text is cleared once more on the next tick, in case the clear m
   await h.clock.advance(1000);
   await status.drawn();
   expect(clears()).toBe(2);
+});
+
+test('the folded row carries quota left, and the cost when there is no quota',async($,on)=>{
+  let rateLimits=[{kind:'five_hour',percentUsed:3},{kind:'seven_day',percentUsed:10}];
+  const h=host(on,{usage:()=>({startedAt:0,context:{percent:12,tokens:1,window:2},rateLimits,cost:{usd:5.849}})});
+  await begin($);
+  const pane=await $.ui.mount(paneTarget('terminal','inline'));
+  await pane.press({key:'toggle-collapse'});
+  await h.clock.advance(5000);
+  expect(await renderedText(pane)).toContain('ctx 12% | 5h left 97% | 7d left 90%');
+  rateLimits=[];
+  await h.clock.advance(5000);
+  expect(await renderedText(pane)).toContain('ctx 12% | ~$5.85');
+});
+
+const WARM={darkTheme:'暖流'};
+const claudeTheme=name=>()=>[{key:'theme',value:name}];
+const treeOf=node=>node && typeof node==='object' ? [node,...(node.children??[]).flatMap(treeOf)] : [];
+const ownText=node=>(node.children??[]).map(kid=>typeof kid==='string' ? kid : ownText(kid)).join('');
+/** Border colours of the dock's sections, by section heading. */
+const borders=async pane=>Object.fromEntries(treeOf(await pane.drawn()).filter(n=>n.type==='Box' && n.props?.borderStyle).map(n=>[ownText(treeOf(n).find(k=>k.type==='Text')),n.props.borderColor]));
+const textNode=async (pane,text)=>treeOf(await pane.drawn()).filter(n=>n.type==='Text' && ownText(n).includes(text)).at(-1);
+
+test('a warm dark theme recolours the dock and keeps yellow for a pending wait',{options:WARM},async($,on)=>{
+  const held=deferred();
+  const h=host(on,{configRows:claudeTheme('dark-ansi'),tool:()=>held.promise});
+  await begin($);
+  const pane=await $.ui.mount(paneTarget());
+  expect(await borders(pane)).toMatchObject({'摘要':'#ff8c00','外部輸入':'#ffffff'});
+  const call=$.tool.call({tool:'AskUserQuestion',questions:[],tool_use_id:'ask-one'});
+  await h.clock.advance(1000);
+  await $.ui.mount({plugin:'attention-mod',surface:'terminal',component:'AskUserQuestion',requestId:'ask-one',props:{questions:[]}});
+  await h.clock.advance(1000);
+  expect((await borders(pane))['即時']).toBe('yellow');
+  held.resolve({result:'answered'});
+  await call;
+});
+
+test('a light Claude Code theme uses the light setting, which is still the default theme',{options:WARM},async($,on)=>{
+  host(on,{configRows:claudeTheme('light')});
+  await begin($);
+  expect((await borders(await $.ui.mount(paneTarget())))['摘要']).toBe('cyan');
+});
+
+test('a light terminal under a dark Claude Code theme: dark shades in the dock, light ones outside it',{options:{background:'淺色',lightTheme:'暖流'}},async($,on)=>{
+  const h=host(on,{configRows:claudeTheme('dark-ansi')});
+  await begin($);
+  await h.clock.advance(5000);
+  const dock=await $.ui.mount(paneTarget());
+  expect(await borders(dock)).toMatchObject({'摘要':'#ff8c00','外部輸入':'#ffffff'});
+  await dock.unmount();
+  const inline=await $.ui.mount(paneTarget('terminal','inline'));
+  expect((await textNode(inline,'目標：')).props.color).toBe('#b24a00');
+  await inline.press({key:'toggle-collapse'});
+  expect((await textNode(inline,'claude-haiku-5-5')).props).toMatchObject({color:'#000000',backgroundColor:'#ffe0b0'});
+});
+
+test('a theme changed in Claude Code is picked up, and a failed read keeps the last one',{options:WARM},async($,on)=>{
+  let read=claudeTheme('light');
+  const h=host(on,{configRows:()=>read()});
+  await begin($);
+  const pane=await $.ui.mount(paneTarget());
+  expect((await borders(pane))['摘要']).toBe('cyan');
+  read=claudeTheme('dark');
+  await h.clock.advance(5000);
+  expect((await borders(pane))['摘要']).toBe('#ff8c00');
+  read=()=>{ throw new Error('config read failed'); };
+  await h.clock.advance(5000);
+  expect((await borders(pane))['摘要']).toBe('#ff8c00');
+});
+
+test('a theme that cannot be read at start still opens the panel',{options:WARM},async($,on)=>{
+  const h=host(on,{configRows:()=>{ throw new Error('config read failed'); }});
+  await begin($);
+  expect(h.record.opens.length).toBe(1);
+  expect((await borders(await $.ui.mount(paneTarget())))['摘要']).toBe('#ff8c00');
+});
+
+test('the three folded forms use the same separator',{options:WARM},async($,on)=>{
+  const {h,pane}=await parkedPanel($,on);
+  await h.clock.advance(2000);
+  await pane.unmount();
+  const pinned=h.record.statuses.at(-1);
+  await $.ui.mount(statusTarget('mine'));
+  const row=plain(h.record.statusLines.at(-1));
+  const inline=await $.ui.mount(paneTarget('terminal','inline'));
+  await inline.press({key:'toggle-collapse'});
+  for(const shown of [pinned,row,await renderedText(inline)]) {
+    expect(shown).toContain('‹‹‹');
+    expect(shown).not.toContain(' | ');
+  }
+});
+
+/** The Theme page, opened the way its tab does. */
+const themePage=async($,placement='inline')=>{ const pane=await $.ui.mount(paneTarget('terminal',placement)); await pane.press({key:'page-3'}); return pane; };
+
+for(const placement of ['dock','inline']) test(`the Theme page lists both themes, and only the unused one can be applied (${placement})`,async($,on)=>{
+  const h=host(on,{cwd:()=>CWD,git:()=>linked('main'),configRows:claudeTheme('dark-ansi')});
+  await begin($);
+  await h.clock.advance(5000);
+  const pane=await themePage($,placement);
+  const shown=await renderedText(pane);
+  for(const text of ['目前背景：深色（依 Claude Code 主題 dark-ansi）','預設','● 使用中','暖流','feat-x | main',' feat-x  ‹‹‹  main ']) expect(shown).toContain(text);
+  expect(shown.trimEnd().split('\n').at(-1)).toBe('背景與分隔符號請到 /config 修改');
+  expect((await nodesOf(pane,'Button')).filter(b=>b.props.key.startsWith('apply-')).map(b=>[b.props.key,b.props.label])).toEqual([['apply-暖流','套用到深色']]);
+});
+
+test('/attention 3 opens the Theme page',async($,on)=>{
+  host(on);
+  await begin($);
+  await $.command.run({command:'attention',args:'3',origin:{kind:'composer'}});
+  expect(await renderedText(await $.ui.mount(paneTarget()))).toContain('● Theme');
+});
+
+test('applying a theme writes one setting, after the view is stored',async($,on)=>{
+  const h=host(on);
+  await begin($);
+  const pane=await themePage($);
+  await pane.press({key:'apply-暖流'});
+  expect(h.record.configSets).toEqual([{key:'attention-mod.darkTheme',value:'暖流'}]);
+  expect(h.record.ui.page).toBe(3);
+});
+
+test('on a light background the button writes the light setting',{options:{background:'淺色'}},async($,on)=>{
+  const h=host(on);
+  await begin($);
+  await (await themePage($)).press({key:'apply-暖流'});
+  expect(h.record.configSets).toEqual([{key:'attention-mod.lightTheme',value:'暖流'}]);
+});
+
+test('a second press while the first is still being written does nothing',async($,on)=>{
+  const held=deferred();
+  const h=host(on,{configSet:()=>held.promise});
+  await begin($);
+  const pane=await themePage($);
+  const first=pane.press({key:'apply-暖流'});
+  await h.clock.settle();
+  const second=pane.press({key:'apply-暖流'});
+  await h.clock.settle();
+  held.resolve({value:'暖流'});
+  await first; await second;
+  expect(h.record.configSets.length).toBe(1);
+});
+
+test('a refused write shows the reason without control characters and changes no colour',async($,on)=>{
+  host(on,{configSet:()=>({deny:'鎖\u001b[31m定'})});
+  await begin($);
+  const pane=await themePage($);
+  await pane.press({key:'apply-暖流'});
+  const shown=await renderedText(pane);
+  expect(shown).toContain('鎖[31m定');
+  expect(shown).not.toContain('\u001b');
+  expect(shown).toContain('套用到深色');
+});
+
+test('a write that throws says the setting could not be written',async($,on)=>{
+  host(on,{configSet:()=>{ throw new Error('disk full'); }});
+  await begin($);
+  const pane=await themePage($);
+  await pane.press({key:'apply-暖流'});
+  expect(await renderedText(pane)).toContain('無法寫入設定');
+});
+
+test('a note that cannot be saved stops the write, because the reload would drop its text',async($,on)=>{
+  const h=host(on,{cwd:()=>CWD,git:()=>linked('main'),storeWriteFails:true});
+  await begin($);
+  await h.clock.settle();
+  await $.command.run({command:'attention',args:'4',origin:{kind:'composer'}});
+  const pane=await $.ui.mount(paneTarget('terminal','inline'));
+  await pane.input({key:'attention-notes',text:'draft',kind:'change'});
+  await pane.press({key:'page-3'});
+  await pane.press({key:'apply-暖流'});
+  expect(h.record.configSets).toEqual([]);
+  expect(await renderedText(pane)).toContain('Quick Notes 有文字還沒存好');
 });

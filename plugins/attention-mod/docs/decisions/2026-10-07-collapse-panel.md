@@ -3,6 +3,8 @@
 日期：2026-10-07  
 狀態：Tom 於 2026-10-07 選定；實作版本 0.4.3；dock 的處理在 0.4.4 修訂，狀態行文字在 0.4.5 精簡。設計見 `docs/superpowers/specs/2026-10-07-collapse-panel-design.md`。
 
+> 2026-12-24 更新：收起狀態改存 `$.state`，重載後保留。見 [theme 設計](../superpowers/specs/2026-12-24-attention-mod-themes-design.md)。
+
 ## 決策
 
 - 底部的「收起」按鈕實際是 `$.ui.close`（整個關掉），名稱與行為不符，也和原生 × 重複，所以拿掉。

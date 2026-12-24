@@ -4,6 +4,8 @@
 
 狀態：Tom 已確認設計；試驗通過；0.7.0 已實作。
 
+> 2026-12-24 更新：「不由 mod 修改任何設定或模式」改為只在使用者按「套用」時改本 mod 的 `darkTheme` 或 `lightTheme`。見 [theme 設計](../specs/2026-12-24-attention-mod-themes-design.md)。
+
 ## 目標
 
 這個 mod 會給別人使用，不能假設對方有自訂狀態列。

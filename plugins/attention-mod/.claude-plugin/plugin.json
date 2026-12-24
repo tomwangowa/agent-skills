@@ -1,16 +1,62 @@
 {
   "name": "attention-mod",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "A source-backed attention panel for the current Claude Code session.",
   "author": {
     "name": "Tom"
   },
+  "types": "./types/index.d.ts",
   "userConfig": {
     "feedbackRecipient": {
       "type": "string",
       "title": "回饋收件人",
       "description": "面板「回饋」按鈕會開啟與此人的 Teams 聊天並預填內容。填收件人的 Teams 登入 email；留空則只提供複製內容。",
       "required": false
+    },
+    "darkTheme": {
+      "type": "string",
+      "title": "深色背景的 theme",
+      "description": "背景是深色時，面板與收起行用這個配色。面板第三頁「Theme」可以先看預覽。",
+      "options": [
+        "預設",
+        "暖流"
+      ],
+      "default": "預設"
+    },
+    "lightTheme": {
+      "type": "string",
+      "title": "淺色背景的 theme",
+      "description": "背景是淺色時，面板與收起行用這個配色。面板第三頁「Theme」可以先看預覽。",
+      "options": [
+        "預設",
+        "暖流"
+      ],
+      "default": "預設"
+    },
+    "background": {
+      "type": "string",
+      "title": "終端機背景",
+      "description": "自動：依 Claude Code 的主題判斷，判斷不出來時當成深色。判斷錯了就自己選深色或淺色。",
+      "options": [
+        "自動",
+        "深色",
+        "淺色"
+      ],
+      "default": "自動"
+    },
+    "separator": {
+      "type": "string",
+      "title": "收起行的分隔符號",
+      "description": "收起行各欄位之間的符號。「跟著 theme」：預設用 |，暖流用 ‹‹‹。",
+      "options": [
+        "跟著 theme",
+        "‹‹‹",
+        "<<",
+        "/",
+        "|",
+        "~~"
+      ],
+      "default": "跟著 theme"
     }
   }
 }

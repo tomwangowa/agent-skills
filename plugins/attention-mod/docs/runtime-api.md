@@ -13,9 +13,12 @@
 - `$.store`：Quick Notes 用的 `get`、`set`、`delete`。key 是 `notes:<git 共用目錄>`；不在 git 裡時是 `notes-cwd:<目錄>`。值是字串；`get` 沒有資料時回傳 undefined（視為空筆記），非字串視為讀取失敗、不覆寫。整個 store 上限 4 MiB。實機讀寫尚未驗證（第 9 項）。
 - `$.session.model()`：回傳目前模型字串。讀取失敗時保留上次的值，不清空。
 - `$.state.get({ plugin: 'engine', key: 'mode' })`：`.value` 是目前的權限模式字串。每個 tick 讀一次，失敗顯示「未知」。
+- `$.state.get`／`$.state.set({ plugin: 'attention-mod', key: 'ui' })`：收起、關閉、頁碼，型別在 `types/index.d.ts`。改設定造成的重載後還在；`/clear` 會清空（2.1.358 實測），所以綁到新 session 後要再存一次；全新的 session 是 `undefined`；`--resume` 後是否還在沒有驗證。
+- `$.config.list()`：回傳 `/config` 的每一列。本外掛只讀 `key` 為 `theme` 的 `value`（例如 `dark-ansi`、`light`），啟動時與每五個 tick 各讀一次，失敗保留上次的值。
+- `$.config.set({ key, value })`：成功回 `{ value }`，被拒絕回 `{ deny }`。自己的設定 key 是 `attention-mod.<欄位>`。成功時 mod 會先重載，`set` 之後的程式不會執行到；重載會再觸發 `session.start`、模組變數重設、不觸發 `ui.close`。
 - `ui.render` 的 `StatusLine`：props 有 `text`（`null` 表示沒有輸出，只有這裡可含 SGR 色碼）、`isManaged`、`isWorking`、`maxRows`、`columns`；只有終端機有。本外掛只在 parked 時於原文後接一行。`$.ui.status` 只收純文字，不能上色。
-- `$.session.usage()` 另回傳 `context.{percent,tokens,window}` 與 `cost.usd`。`turn.step` 的結果帶 `usage`（`input_tokens`、`output_tokens`、`cache_read_input_tokens`、`cache_creation_input_tokens`），可能是 `null`。
-- `$.session.usage({ breakdown: 'summary' })`：回傳 `rateLimits` 與 `context.breakdown`。本外掛讀 `breakdown.skills`（`includedSkills`／`totalSkills`）與 `breakdown.mcpTools`；`mcpTools` 每個工具一筆，所以計數是工具數，不是伺服器數。每五個計時 tick 讀一次，失敗保留上次讀數。
+- `$.session.usage()` 另回傳 `context.{percent,tokens,window}` 與 `cost.{usd,hasUnknownPrice?}`。`turn.step` 的結果帶 `usage`（`input_tokens`、`output_tokens`、`cache_read_input_tokens`、`cache_creation_input_tokens`），可能是 `null`。
+- `$.session.usage({ breakdown: 'summary' })`：回傳 `rateLimits`（`kind` 是 `five_hour`、`seven_day` 或 `spend_limit`，`percentUsed` 是已用百分比）與 `context.breakdown`。本外掛讀 `breakdown.skills`（`includedSkills`／`totalSkills`）與 `breakdown.mcpTools`；`mcpTools` 每個工具一筆，所以計數是工具數，不是伺服器數。每五個計時 tick 讀一次，失敗保留上次讀數。
 - `turn.step`：`async function*` 的 hook，先 `yield* next(e)` 原樣傳遞。主迴圈的步驟把 `e.effort ?? null` 記入 `session.effort`；帶 `agentId` 的子代理步驟不改動主 effort，但 token 照樣累計。實機的 effort 值尚未驗證（第 9 項）。
 - 測試 kit：host 對 `$` 的回答要包成 `{ value }`，`process.run` 也一樣；裸物件會讓 hook 被跳過（`returned neither { value } nor { deny }`）。`tests/fixtures.ts` 的 `host()` 已包好。
 - `clock.after/every` 回傳有 cancel 方法的計時器；模型呼叫僅從背景 callback 開始。

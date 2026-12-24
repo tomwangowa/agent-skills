@@ -34,6 +34,25 @@ export function modeLabel(mode) {
   return mode === 'default' ? 'default（Manual）' : mode;
 }
 
+/** Whole percent of a quota window still left. An exceeded limit reports past 100 used, which reads as none left. */
+export function percentLeft(percentUsed) {
+  return Number.isFinite(percentUsed) ? Math.max(0, Math.round(100 - percentUsed)) : null;
+}
+
+export function quotaTone(left) {
+  if (left <= 20) return 'danger';
+  return left <= 40 ? 'warning' : 'success';
+}
+
+/**
+ * The folded row's cost. Always an estimate, hence the tilde; a question mark says part of it was priced at another
+ * model's rates. Null when it would read as zero.
+ */
+export function formatCost(cost) {
+  if (!(cost?.usd >= 0.005)) return null;
+  return `~$${cost.usd.toFixed(2)}${cost.hasUnknownPrice ? '?' : ''}`;
+}
+
 export const PERMISSION_HELP = [
   '對話中：Shift+Tab 循環切換。dontAsk 不在循環裡；bypassPermissions 要啟動時已啟用才在。',
   '預設值：~/.claude/settings.json 的 permissions.defaultMode。auto、bypassPermissions 寫在專案設定檔不會生效。',

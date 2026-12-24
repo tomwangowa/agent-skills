@@ -197,3 +197,39 @@ NOT VERIFIED：
 - VERIFIED：舊安裝（0.6.1，清單也舊）只跑 `claude plugin update` 會停在 0.6.1；先跑 `claude plugin marketplace update tomwangowa` 再更新才到 0.7.0（Claude Code 2.1.357）。
 - VERIFIED：Claude Code 2.1.352 上 `validate --strict` 通過、249 個測試通過、真實引擎載入全部 hook，`$.state.get` 讀得到權限模式。
 - NOT VERIFIED：2.1.352 的面板與狀態列畫面。
+
+## 0.8.0 theme 試驗（2026-12-24，Claude Code 2.1.357／2.1.358，macOS）
+
+用暫存目錄的試驗 mod 以 `--plugin-dir` 載入，在虛擬終端機裡跑；顏色另由 Tom 在 Warp 與 iTerm2 截圖確認。沒有送出提問。
+
+VERIFIED：
+
+- 面板的 hex `color`、`backgroundColor`、`borderColor` 與狀態列的 24 位元 SGR 都畫得出來，含 `dark-ansi`。沒有 `COLORTERM` 時，Claude Code 會自行換成 256 色。
+- `$.config.list()` 讀得到 `theme`；`userConfig` 的 key 是 `<plugin>.<欄位>`。
+- `$.config.set` 能改自己的設定，值不在選項裡會回 `{deny}`。成功時 mod 會重載，`set` 之後的程式不會執行到。用 `/config key=value` 改也會重載。
+- 這種重載會保留 `$.state`，再次觸發 `session.start`，模組變數重設，不會觸發 `ui.close`。
+- 全新的 session 的 `$.state` 是空的。
+- dock 的底色跟著 Claude Code 主題；狀態列與 inline 面板用終端機底色。
+
+NOT VERIFIED：
+
+- `--resume` 後 `$.state` 是否還在。
+- 以另一份設定檔啟動時，寫入的值是否生效。
+- macOS 內建終端機的實際觀感（只確認了送出的 256 色色碼）。
+
+### 0.8.0 實作後（2026-12-24，Claude Code 2.1.358，macOS）
+
+用獨立的空白設定目錄（沒有登入、沒有送出提問）在虛擬終端機載入真正的 mod：
+
+VERIFIED：
+
+- 第三頁的「套用」會寫入設定並重載，重載後停在第三頁，「使用中」換到新的 theme。dock 與 inline 都看過預覽。終端機寬 80、100 欄（inline）與 120 欄（dock）按「套用」後，面板都還在。從 marketplace 安裝時也寫得進設定。
+- 面板收起或用 × 關掉後，從 `/config` 換 theme，面板不會自己打開；收起行直接換成新配色。中間先 `/clear` 也一樣。
+- `background` 設成 `淺色`、主題是 `dark-ansi` 時，dock 摘要仍用深色版的 `#ff8c00`。主題是 `light` 時 inline 用 `#b24a00`。
+- Claude Code 2.1.352、2.1.354、2.1.357、2.1.358 都通過 `validate --strict` 與 `claude plugin test`。
+
+NOT VERIFIED：
+
+- 有登入時的額度與花費欄位（只有自動化測試）。
+- 2.1.352 的畫面。
+- 重載後努力程度要等下一次模型請求才會再出現；這是從程式推得，沒有在實機看過。
