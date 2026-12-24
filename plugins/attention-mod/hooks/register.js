@@ -9,7 +9,7 @@ import {entryFromAppend, OBSERVED_DOORS, SUMMARY_DOORS} from './inputs.js';
 import {buildTeamsLink, composeMessage, parseRecipient, recipientStatus, SETUP_STEPS, SETUP_HEADLINE, SETUP_COPY_HINT} from './feedback.js';
 import {GIT_ARGS, GIT_TIMEOUT_MS, FAILED_READ, parseWorktree, worktreeView, rowBranch} from './worktree.js';
 import {noteEnded, agentsView} from './agents.js';
-import {EMPTY_TOKENS, addUsage} from './usage.js';
+import {EMPTY_TOKENS, addUsage, contextFill} from './usage.js';
 import {statusSegments, segmentsAnsi, segmentsText, stripControls, styleRow} from './statusline.js';
 import {previewModel} from './preview.js';
 import {uiFrom} from './ui-state.js';
@@ -319,7 +319,7 @@ async function refreshSession($) {
       const skills = usage.context?.breakdown?.skills;
       // One entry per MCP tool, not per server, so the row counts tools.
       const mcpTools = usage.context?.breakdown?.mcpTools;
-      session = {...session, context: usage.context ?? null, cost: usage.cost ?? null, rateLimits: usage.rateLimits, skills: skills ? {loaded: skills.includedSkills, total: skills.totalSkills} : null, mcpTools: Array.isArray(mcpTools) ? mcpTools.length : null};
+      session = {...session, context: contextFill(usage.context), cost: usage.cost ?? null, rateLimits: usage.rateLimits, skills: skills ? {loaded: skills.includedSkills, total: skills.totalSkills} : null, mcpTools: Array.isArray(mcpTools) ? mcpTools.length : null};
     }
     catch { /* Keep the last usage reading. */ }
     await readClaudeTheme($);

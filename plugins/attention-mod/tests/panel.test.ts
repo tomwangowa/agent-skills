@@ -479,6 +479,17 @@ test('context and cost come from session.usage',async($,on)=>{
   expect(shown).toContain('花費：$1.23');
 });
 
+test('the folded row and page two measure context against the compaction window',async($,on)=>{
+  const h=host(on,{usage:{startedAt:0,context:{percent:18,tokens:184000,window:1000000,breakdown:{rawMaxTokens:400000}},rateLimits:[]}});
+  await begin($);
+  await h.clock.advance(5000);
+  const pane=await $.ui.mount(paneTarget('terminal','inline'));
+  await pane.press({key:'toggle-collapse'});
+  expect(await renderedText(pane)).toContain('ctx 46%');
+  await pane.press({key:'toggle-collapse'});
+  expect(await renderedText(await onPageTwo(pane))).toContain('Context：46%（184k / 400k）');
+});
+
 test('a slow model read does not undo the tokens counted while it was open',async($,on)=>{
   const held=deferred();
   const h=host(on,{sessionModel:async()=>{ await held.promise; return 'claude-slow'; },step:()=>usageOf(9,9,9,9)});

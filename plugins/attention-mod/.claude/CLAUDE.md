@@ -34,7 +34,7 @@ claude --plugin-dir "$PWD"          # 實際載入 Mod 試用，面板沒出現�
 - `ui-state.js`：純函式，驗證從 `$.state` 讀回的 `parked`／`closed`／`collapsed`／`page`。改設定會重載 mod，所以這四個值每次改變都要呼叫 `saveUi($)`；`/clear` 會清空 `$.state`，`rebind()` 綁到新 session 後要再存一次；`session.start` 的順序是還原畫面、讀 Claude Code 主題、再決定要不要 `ui.open`。
 - `preview.js`：純函式，第三頁（Theme）的內容。`applyTheme` 先存畫面與筆記再 `$.config.set`，因為成功時 mod 會先重載，之後的程式不會執行到。Quick Notes 在第四頁，沒有分頁按鈕。
 - `statusline.js`：純函式。`statusSegments` 把狀態轉成欄位，`styleRow` 加上 theme 變成逐段樣式，狀態列、窄視窗與預覽都用它；`segmentsAnsi`／`segmentsText` 給狀態列與純文字退路；外部文字先去控制字元。
-- `usage.js`：純函式。token 累計、額度剩餘與花費的文字、context 與權限模式的顯示文字、權限設定說明。
+- `usage.js`：純函式。`contextFill` 把 context 用量換成狀態列的算法（分母是自動壓縮視窗，不是 host 給的 `percent`），存進 `session` 前就換好，所有畫面共用；另有 token 累計、額度剩餘與花費的文字、context 與權限模式的顯示文字、權限設定說明。
 - `agents.js`：純函式。`noteEnded` 記下每個子代理第一次被看到已結束的時間（`agent.list` 沒有結束時間）；`summarizeAgents` 只把 running 與 waiting 算進數量，已結束的列最多 5 筆。
 - `feedback.js`：`buildTeamsLink(raw, recipient)` 把使用者輸入轉成 Teams 聊天 deep link（只含輸入文字與分類標籤，長度上限 `LINK_LIMIT`，超過以 code point 截斷並標 `[truncated]`；回傳的 `message` 永遠是完整純文字，供複製），`parseFeedback` 解析 `bug:`／`idea:` 前綴，`composeMessage` 產生帶標籤、清掉 lone surrogate 的訊息文字（連結與「複製內容」共用，只輸入前綴視為空），`parseRecipient` 把收件人限制成單一 email（上限 254 字元），避免夾帶額外參數、也保證連結放得下。收件人來自 `userConfig.feedbackRecipient`，程式碼與測試不得出現真實地址（repo 是公開的，測試用 `example.com`）。表單狀態 `feedback` 是 `register.js` 的記憶體變數，`drawFeedback` 負責畫出；沒設定收件人時只提供複製內容；`recipientStatus` 把設定值分成 `unset`／`invalid`／`ok`（判斷與 `parseRecipient` 一致），`SETUP_STEPS` 等常數是表單裡顯示的設定步驟，只寫維護者名字、不含地址。
 - `inputs.js`：`entryFromAppend(e, result)` 把 `session.append` 的列分類成外部輸入或 null；`NOISE` 黑名單每項附原因，沒列的種類照樣顯示；被拒絕的 append（`result.deny`）不算。外部輸入只進 `state.inputs`，不進 `sources`，所以不會進摘要快照。測試 kit 無法端到端觸發 `session.append`，分類邏輯要放在這個純函式裡測。

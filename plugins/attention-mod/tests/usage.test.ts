@@ -1,5 +1,5 @@
 import {test, expect} from 'claude-code/testing';
-import {EMPTY_TOKENS, addUsage, formatTokens, formatContext, modeLabel, PERMISSION_HELP, percentLeft, quotaTone, formatCost} from '../hooks/usage.js';
+import {contextFill, EMPTY_TOKENS, addUsage, formatTokens, formatContext, modeLabel, PERMISSION_HELP, percentLeft, quotaTone, formatCost} from '../hooks/usage.js';
 
 test('token counts add up and a missing usage changes nothing', () => {
   const step = {input_tokens:10, output_tokens:2, cache_read_input_tokens:300, cache_creation_input_tokens:4, model:'m'};
@@ -18,6 +18,29 @@ test('context says percent and size, or 未知 when the host has no reading', ()
   expect(formatContext({percent:12, tokens:24000, window:200000})).toBe('12%（24k / 200k）');
   expect(formatContext({window:200000})).toBe('未知');
   expect(formatContext(null)).toBe('未知');
+});
+
+test('context is measured against the compaction window, as the status line measures it', () => {
+  expect(contextFill({percent:18, tokens:184000, window:1000000, breakdown:{rawMaxTokens:400000}})).toEqual({percent:46, tokens:184000, window:400000});
+  // Mid-turn the breakdown estimates what no response has counted yet; the status line does not.
+  expect(contextFill({percent:11, tokens:105000, window:1000000, breakdown:{rawMaxTokens:200000, totalTokens:119482, percentage:60}}).percent).toBe(53);
+  // Past the window the status line stops at 100.
+  expect(contextFill({percent:13, tokens:130000, window:1000000, breakdown:{rawMaxTokens:100000}}).percent).toBe(100);
+  // Rounded here, so the colour is picked from the number on screen.
+  expect(contextFill({percent:32, tokens:318400, window:1000000, breakdown:{rawMaxTokens:400000}}).percent).toBe(80);
+});
+
+test('context stays unread before the first response, though the breakdown already estimates one', () => {
+  const fill = contextFill({window:1000000, breakdown:{rawMaxTokens:400000, totalTokens:18040, percentage:5}});
+  expect(fill.percent).toBe(undefined);
+  expect(formatContext(fill)).toBe('未知');
+  expect(contextFill(undefined)).toBe(null);
+});
+
+test('without a usable compaction window the host reading is kept', () => {
+  for (const breakdown of [undefined, {}, {rawMaxTokens:0}, {rawMaxTokens:NaN}]) {
+    expect(contextFill({percent:12, tokens:24000, window:200000, breakdown})).toEqual({percent:12, tokens:24000, window:200000});
+  }
 });
 
 test('the default mode also shows the name the host displays for it', () => {

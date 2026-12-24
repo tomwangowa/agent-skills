@@ -22,6 +22,19 @@ export function formatTokens(n) {
   return thousands < 1000 ? `${thousands}k` : `${oneDecimal(n / 1000000)}M`;
 }
 
+/**
+ * How full the context is, on the scale the status line uses. The host's own `percent` divides by the model's whole
+ * window, but the status line divides the same tokens by the window auto-compaction works in, which can be much
+ * smaller. The breakdown's own total is not used: it adds estimates the status line does not count.
+ */
+export function contextFill(context) {
+  if (!context) return null;
+  const {percent, tokens, window, breakdown} = context;
+  const limit = breakdown?.rawMaxTokens;
+  if (!Number.isFinite(tokens) || !(Number.isFinite(limit) && limit > 0)) return {percent, tokens, window};
+  return {percent: Math.min(100, Math.round(tokens / limit * 100)), tokens, window: limit};
+}
+
 export function formatContext(context) {
   const {percent, tokens, window} = context ?? {};
   if (![percent, tokens, window].every(Number.isFinite)) return '未知';
