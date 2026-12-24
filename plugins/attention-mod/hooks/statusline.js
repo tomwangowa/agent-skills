@@ -47,30 +47,51 @@ export function statusSegments({waiting, model, effort, branch, cwd, percent, ra
   return segments;
 }
 
+// Nerd Font glyphs, written as escapes because an editor without the font shows them all as the same box.
+const FIELD_ICONS = {
+  model: '\uf2db', // microchip; only seen behind the waiting field
+  dir: '\uf07b', // folder
+  branch: '\uf418', // git branch
+  context: '\uf0e4', // gauge
+  quota5h: '\uf017', // clock
+  quota7d: '\uf073', // calendar
+  cost: '\uf155', // dollar sign
+};
+
+/**
+ * What is drawn in front of a field that follows another one. An icon takes one cell but most Nerd Fonts draw it nearly
+ * two cells wide, so it gets a second space behind it to spill into.
+ */
+function separatorBefore(segment, theme) {
+  const icon = theme.icons && FIELD_ICONS[segment.key];
+  return icon ? ` ${icon}  ` : ` ${theme.separator} `;
+}
+
 const noted = segment => segment.note ? ` (${segment.note})` : '';
 
 export function segmentsText(segments, theme = DEFAULT_THEME) {
-  return segments.map(segment => segment.text + noted(segment)).join(` ${theme.separator} `);
+  return segments.map((segment, index) => (index ? separatorBefore(segment, theme) : '') + segment.text + noted(segment)).join('');
 }
 
 /** Fields as coloured text with a dim separator between them. */
 function plainRuns(segments, theme) {
   return segments.flatMap((segment, index) => [
-    ...(index ? [{text:` ${theme.separator} `, dim:true}] : []),
+    ...(index ? [{text:separatorBefore(segment, theme), dim:true}] : []),
     {text:segment.text, color:toneColor(theme, segment.tone), ...(segment.bold && {bold:true}), ...(segment.dim && {dim:true})},
     ...(segment.note ? [{text:noted(segment), dim:true}] : []),
   ]);
 }
 
 /** Fields as filled blocks. The hint gets no block: it is the least important field and the first a narrow terminal cuts. */
-function blockRuns(segments, {separator, blocks}) {
+function blockRuns(segments, theme) {
+  const {blocks} = theme;
   return segments.flatMap((segment, index) => {
     const block = blocks.fields[segment.key];
     if (!block) return [{text:`${index ? ' ' : ''}${segment.text}`, dim:true}];
     const {background} = block;
     const text = {color: block.toned ? blocks.tones[segment.tone] : block.color, background, ...(segment.bold && {bold:true})};
     return [
-      ...(index ? [{text:` ${separator} `, ...blocks.separator}] : []),
+      ...(index ? [{text:separatorBefore(segment, theme), ...blocks.separator}] : []),
       ...(segment.note
         ? [{text:` ${segment.text}`, ...text}, {text:`${noted(segment)} `, color:blocks.note, background}]
         : [{text:` ${segment.text} `, ...text}]),

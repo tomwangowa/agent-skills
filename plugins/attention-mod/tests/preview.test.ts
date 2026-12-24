@@ -14,20 +14,20 @@ test('the preview covers the background in use and says how it was picked', () =
 
 test('only the theme set for this background is active', () => {
   const settings = settingsFrom({darkTheme:'暖流'});
-  expect(previewModel(facts, settings, dark).themes.map(t => [t.name, t.active])).toEqual([['預設',false],['暖流',true]]);
-  expect(previewModel(facts, settings, {background:'light', reason:''}).themes.map(t => t.active)).toEqual([true,false]);
+  expect(previewModel(facts, settings, dark).themes.map(t => [t.name, t.active])).toEqual([['預設',false],['暖流',true],['Catppuccin',false],['Dracula',false],['Tokyo Night',false],['Everforest',false],['Rosé Pine',false]]);
+  expect(previewModel(facts, settings, {background:'light', reason:''}).themes.filter(t => t.active).map(t => t.name)).toEqual(['預設']);
 });
 
 test('each sample is the directory, branch and context in that theme, with the chosen separator', () => {
-  expect(previewModel(facts, settingsFrom(), dark).themes.map(textOf)).toEqual(['agent-skills | main | ctx 12%', ' agent-skills  ‹‹‹  main  ‹‹‹  ctx 12% ']);
-  expect(previewModel(facts, settingsFrom({separator:'/'}), dark).themes.map(textOf)).toEqual(['agent-skills / main / ctx 12%', ' agent-skills  /  main  /  ctx 12% ']);
+  expect(previewModel(facts, settingsFrom(), dark).themes.slice(0,2).map(textOf)).toEqual(['agent-skills | main | ctx 12%', ' agent-skills  ‹‹‹  main  ‹‹‹  ctx 12% ']);
+  expect(previewModel(facts, settingsFrom({separator:'/'}), dark).themes.slice(0,2).map(textOf)).toEqual(['agent-skills / main / ctx 12%', ' agent-skills  /  main  /  ctx 12% ']);
 });
 
-test('the panel colours use the shades of the place the preview is drawn in', () => {
+test('the name is in the panel accent, in the shades of the place the preview is drawn in', () => {
   const warm = (background, variant) => previewModel(facts, settingsFrom(), {background, reason:''}, variant).themes[1];
-  expect(warm('dark')).toMatchObject({accent:'#ff8c00', input:'#ffffff'});
-  expect(warm('light')).toMatchObject({accent:'#b24a00', input:'#000000'});
-  // A dark dock on a light terminal: panel colours for the dock, the sample row for the terminal.
-  expect(warm('light','dark')).toMatchObject({accent:'#ff8c00', input:'#ffffff'});
+  expect(warm('dark').accent).toBe('#ff8c00');
+  expect(warm('light').accent).toBe('#b24a00');
+  // A dark dock on a light terminal: the name for the dock, the sample row for the terminal.
+  expect(warm('light','dark').accent).toBe('#ff8c00');
   expect(warm('light','dark').runs.find(run => run.text.includes('main')).background).toBe('#ffe0b0');
 });

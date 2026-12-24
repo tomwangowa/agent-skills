@@ -690,18 +690,18 @@ export function register(on, options) {
 }
 
 /** The Theme page: each theme as it would look here, with a button on the ones not in use. */
-function drawThemes($, {Box, Text, Button}, dock) {
+function drawThemes($, {Box, Text, Button, Link}, dock) {
   const resolved = resolveBackground(settings.background, claudeTheme);
-  const {heading, applyLabel, field, themes} = previewModel(statusFacts(), settings, resolved, dock ? resolved.dock : resolved.background);
+  const {heading, applyLabel, field, iconFont, themes} = previewModel(statusFacts(), settings, resolved, dock ? resolved.dock : resolved.background);
   return [
     Text({wrap:'wrap', children:heading}),
-    ...themes.map(({name, active, runs, accent, input}) => Box({flexDirection:'column', marginTop:1, children:[
+    ...(iconFont ? [Box({flexDirection:'row', flexWrap:'wrap', children:[Text({children:iconFont.note}), Link({href:iconFont.url, label:iconFont.label})]})] : []),
+    ...themes.map(({name, active, runs, accent}) => Box({flexDirection:'column', marginTop:1, children:[
       Box({flexDirection:'row', children:[
-        Text({bold:true, children:`${name} `}),
+        Text({bold:true, color:accent, children:`${name} `}),
         active ? Text({color:colorFor('success'), children:'● 使用中'}) : Button({key:`apply-${name}`, label:applyLabel, onPress:() => applyTheme($, field, name)}),
       ]}),
       runs.length ? Text({wrap:'truncate', children:drawRuns(Text, runs)}) : Text({dimColor:true, children:'讀取中…'}),
-      Text({children:[Text({bold:true, color:accent, children:'摘要'}), ' ', Text({bold:true, color:input, children:'外部輸入'})]}),
       ...(applyError?.name === name ? [Text({color:colorFor('danger'), wrap:'wrap', children:applyError.reason})] : []),
     ]})),
     Box({marginTop:1, children:[Text({dimColor:true, wrap:'wrap', children:'背景與分隔符號請到 /config 修改'})]}),

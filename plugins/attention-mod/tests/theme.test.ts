@@ -56,8 +56,13 @@ test('the default theme maps every tone as before',()=>{
 });
 
 test('the separator comes from the theme unless one is chosen',()=>{
-  expect(THEME_NAMES.map(name=>buildTheme(name,'dark',FOLLOW).separator)).toEqual(['|','‹‹‹']);
-  expect(THEME_NAMES.map(name=>buildTheme(name,'dark','~~').separator)).toEqual(['~~','~~']);
+  expect(['預設','暖流','Dracula'].map(name=>buildTheme(name,'dark',FOLLOW).separator)).toEqual(['|','‹‹‹','‹‹‹']);
+  for(const name of THEME_NAMES) expect(buildTheme(name,'dark','~~').separator).toBe('~~');
+});
+
+test('icons are a setting of their own in every theme, and off unless chosen',()=>{
+  expect(settingsFrom({separator:'圖示'}).separator).toBe('圖示');
+  for(const name of THEME_NAMES) expect([FOLLOW,'|','圖示'].map(mark=>buildTheme(name,'dark',mark).icons)).toEqual([false,false,true]);
 });
 
 test('the background picks the theme and the variant picks its shades',()=>{
@@ -65,4 +70,60 @@ test('the background picks the theme and the variant picks its shades',()=>{
   expect(activeTheme(settings,'dark').name).toBe('預設');
   expect(toneColor(activeTheme(settings,'light'),'accent')).toBe('#b24a00');
   expect(toneColor(activeTheme(settings,'light','dark'),'accent')).toBe('#ff8c00');
+});
+
+test('the themes on offer, in the order the Theme page and /config list them',()=>{
+  expect(THEME_NAMES).toEqual(['預設','暖流','Catppuccin','Dracula','Tokyo Night','Everforest','Rosé Pine']);
+  for(const name of THEME_NAMES) expect(settingsFrom({darkTheme:name,lightTheme:name})).toMatchObject({darkTheme:name,lightTheme:name});
+});
+
+/** WCAG contrast ratio of two #rrggbb colours. */
+function contrast(a,b) {
+  const luminance=hex=>{
+    expect(hex).toMatch(/^#[0-9a-f]{6}$/);
+    const [r,g,bl]=[1,3,5].map(at=>parseInt(hex.slice(at,at+2),16)/255).map(v=>v<=0.03928?v/12.92:((v+0.055)/1.055)**2.4);
+    return 0.2126*r+0.7152*g+0.0722*bl;
+  };
+  const [low,high]=[luminance(a),luminance(b)].sort((x,y)=>x-y);
+  return (high+0.05)/(low+0.05);
+}
+
+test('every block keeps its text readable, in every theme and on both backgrounds',()=>{
+  for(const name of THEME_NAMES.filter(name=>name!=='預設')) for(const variant of ['dark','light']) {
+    const {blocks,colors}=buildTheme(name,variant,FOLLOW);
+    const {model,context,...fields}=blocks.fields;
+    const pairs=[
+      ['separator',blocks.separator.color,blocks.separator.background],
+      ['model',model.color,model.background],['note',blocks.note,model.background],
+      ...Object.entries(blocks.tones).map(([tone,color])=>[tone,color,context.background]),
+      ...Object.entries(fields).filter(([,field])=>!field.toned).map(([key,field])=>[key,field.color,field.background]),
+      ...Object.entries(colors).map(([tone,color])=>[`panel ${tone}`,color,variant==='dark'?'#000000':'#ffffff']),
+    ];
+    expect(pairs.filter(([,color,background])=>contrast(color,background)<4.5).map(([key])=>`${name} ${variant} ${key}`)).toEqual([]);
+  }
+});
+
+test('waiting for you is the warning colour in every block theme',()=>{
+  for(const name of THEME_NAMES.filter(name=>name!=='預設')) for(const variant of ['dark','light']) {
+    const {blocks}=buildTheme(name,variant,FOLLOW);
+    expect(blocks.fields.waiting.background).toBe(blocks.tones.warning);
+  }
+});
+
+test('each theme keeps its own separator, ink block and status colours',()=>{
+  // The contrast test cannot tell a swapped colour from the right one, so the published values are pinned here.
+  const pinned=Object.fromEntries(THEME_NAMES.filter(name=>name!=='預設').map(name=>{
+    const [dark,light]=['dark','light'].map(variant=>buildTheme(name,variant,FOLLOW).blocks);
+    const shared=blocks=>[blocks.fields.context.background,blocks.tones.success,blocks.tones.warning,blocks.tones.danger];
+    expect(shared(light)).toEqual(shared(dark));
+    return [name,[dark.separator.background,light.separator.background,light.separator.color,...shared(dark)]];
+  }));
+  expect(pinned).toEqual({
+    '暖流':['#ff8c00','#ff8c00','#000000','#000000','#5fd75f','#ffd400','#ff6b6b'],
+    Catppuccin:['#cba6f7','#8839ef','#eff1f5','#1e1e2e','#a6e3a1','#f9e2af','#f38ba8'],
+    Dracula:['#ff79c6','#a3144d','#fffbeb','#282a36','#50fa7b','#f1fa8c','#ff5555'],
+    'Tokyo Night':['#7aa2f7','#3760bf','#e1e2e7','#1a1b26','#9ece6a','#e0af68','#f7768e'],
+    Everforest:['#a7c080','#93b259','#232a2e','#2d353b','#a7c080','#dbbc7f','#e67e80'],
+    'Rosé Pine':['#ebbcba','#d7827e','#191724','#191724','#95b1ac','#f6c177','#eb6f92'],
+  });
 });

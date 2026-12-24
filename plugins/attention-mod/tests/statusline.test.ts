@@ -122,3 +122,37 @@ test('quota and cost have colours in both themes', () => {
   ]);
   expect(styled({cost:{usd:5.849}}, warm)).toEqual([{text:' ~$5.85 ',color:'#000000',background:'#ffffff'}]);
 });
+
+const FOLDER='\uf07b', BRANCH='\uf418', GAUGE='\uf0e4', CLOCK='\uf017', CALENDAR='\uf073', CHIP='\uf2db', DOLLAR='\uf155';
+const icons = name => buildTheme(name,'dark','圖示');
+
+test('with icons, each separator is the icon of the field after it', () => {
+  const segments = statusSegments({...full, waiting:null, rateLimits:quotas(1,12)},{hint:false});
+  expect(segmentsText(segments, icons('預設'))).toBe(`claude-opus-5-6 (high) ${FOLDER}  agent-skills ${BRANCH}  main ${GAUGE}  ctx 12% ${CLOCK}  5h left 99% ${CALENDAR}  7d left 88%`);
+  expect(styleRow(segments, icons('暖流')).filter(r=>r.background==='#ff8c00').map(r=>r.text)).toEqual([FOLDER,BRANCH,GAUGE,CLOCK,CALENDAR].map(icon=>` ${icon}  `));
+});
+
+test('a missing field takes its icon with it, and the first field has none', () => {
+  expect(segmentsText(statusSegments({...empty, model:'m', percent:12},{hint:false}), icons('預設'))).toBe(`m ${GAUGE}  ctx 12%`);
+  expect(segmentsText(statusSegments({...empty, cwd:'/a/b', branch:'main'},{hint:false}), icons('預設'))).toBe(`b ${BRANCH}  main`);
+});
+
+test('the model has an icon behind the waiting field, and the cost has its own', () => {
+  const segments = statusSegments({...empty, waiting:'w', model:'m', cost:{usd:5}},{hint:false});
+  expect(segmentsText(segments, icons('預設'))).toBe(`需要你：w ${CHIP}  m ${DOLLAR}  ~$5.00`);
+});
+
+test('the hint has no icon: the default theme keeps its line, the warm one its space', () => {
+  const segments = statusSegments({...empty, model:'m'},{hint:true});
+  const shown = name => styleRow(segments, icons(name)).map(r=>r.text).join('');
+  expect(shown('預設')).toBe('m | /attention 打開面板');
+  expect(shown('暖流')).toBe(' m  /attention 打開面板');
+});
+
+test('the status line and the plain text draw the same icons, dim in the default theme', () => {
+  const segments = statusSegments(full,{hint:false});
+  for (const icon of [CHIP,FOLDER,BRANCH,GAUGE]) {
+    expect(segmentsText(segments, icons('預設'))).toContain(` ${icon}  `);
+    expect(segmentsAnsi(segments, icons('預設'))).toContain(`\u001b[2m ${icon}  \u001b[0m`);
+  }
+});

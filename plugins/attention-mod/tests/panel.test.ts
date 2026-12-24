@@ -4,6 +4,7 @@ import {GIT_ARGS} from '../hooks/worktree.js';
 import {createState,reduceState} from '../hooks/state.js';
 import {paneRows,paneLines,inlineFields,footerNotes,sectionById} from '../hooks/view.js';
 import {agentsView} from '../hooks/agents.js';
+import {THEME_NAMES} from '../hooks/theme.js';
 
 const CWD='/repo/worktrees/feat-x';
 const deferred=()=>{ let resolve; const promise=new Promise(r=>{ resolve=r; }); return {promise,resolve}; };
@@ -722,7 +723,7 @@ test('the three folded forms use the same separator',{options:WARM},async($,on)=
 /** The Theme page, opened the way its tab does. */
 const themePage=async($,placement='inline')=>{ const pane=await $.ui.mount(paneTarget('terminal',placement)); await pane.press({key:'page-3'}); return pane; };
 
-for(const placement of ['dock','inline']) test(`the Theme page lists both themes, and only the unused one can be applied (${placement})`,async($,on)=>{
+for(const placement of ['dock','inline']) test(`the Theme page lists every theme, and only the unused ones can be applied (${placement})`,async($,on)=>{
   const h=host(on,{cwd:()=>CWD,git:()=>linked('main'),configRows:claudeTheme('dark-ansi')});
   await begin($);
   await h.clock.advance(5000);
@@ -730,7 +731,36 @@ for(const placement of ['dock','inline']) test(`the Theme page lists both themes
   const shown=await renderedText(pane);
   for(const text of ['目前背景：深色（依 Claude Code 主題 dark-ansi）','預設','● 使用中','暖流','feat-x | main',' feat-x  ‹‹‹  main ']) expect(shown).toContain(text);
   expect(shown.trimEnd().split('\n').at(-1)).toBe('背景與分隔符號請到 /config 修改');
-  expect((await nodesOf(pane,'Button')).filter(b=>b.props.key.startsWith('apply-')).map(b=>[b.props.key,b.props.label])).toEqual([['apply-暖流','套用到深色']]);
+  expect((await nodesOf(pane,'Button')).filter(b=>b.props.key.startsWith('apply-')).map(b=>[b.props.key,b.props.label])).toEqual(['暖流','Catppuccin','Dracula','Tokyo Night','Everforest','Rosé Pine'].map(name=>[`apply-${name}`,'套用到深色']));
+  const colourOf=async name=>(await nodesOf(pane,'Text')).find(text=>text.children.join('')===`${name} `).props.color;
+  expect([await colourOf('預設'),await colourOf('暖流'),await colourOf('Dracula')]).toEqual(['cyan','#ff8c00','#ff79c6']);
+});
+
+for(const placement of ['dock','inline']) test(`choosing icons names the font they need and links to it (${placement})`,{options:{separator:'圖示'}},async($,on)=>{
+  const h=host(on,{cwd:()=>CWD,git:()=>linked('main'),configRows:claudeTheme('dark-ansi')});
+  await begin($);
+  await h.clock.advance(5000);
+  const pane=await themePage($,placement);
+  const shown=await renderedText(pane);
+  expect(shown).toContain('圖示需要 Nerd Font 字型');
+  expect(shown).toContain('feat-x \uf418  main');
+  expect((await nodesOf(pane,'Link')).map(link=>link.props.href)).toEqual(['https://www.nerdfonts.com/font-downloads']);
+});
+
+test('the font note stays away while no icon is drawn',async($,on)=>{
+  host(on);
+  await begin($);
+  const pane=await themePage($);
+  expect(await renderedText(pane)).not.toContain('Nerd Font');
+  expect(await nodesOf(pane,'Link')).toEqual([]);
+});
+
+// The kit takes options from plugin.json, so a theme missing from either list there never becomes the active one.
+for(const name of THEME_NAMES) for(const [field,background] of [['darkTheme','深色'],['lightTheme','淺色']]) test(`plugin.json offers ${name} as ${field}`,{options:{background,[field]:name}},async($,on)=>{
+  host(on);
+  await begin($);
+  const applied=(await nodesOf(await themePage($),'Button')).map(b=>b.props.key).filter(key=>key.startsWith('apply-'));
+  expect(applied).toEqual(THEME_NAMES.filter(other=>other!==name).map(other=>`apply-${other}`));
 });
 
 test('/attention 3 opens the Theme page',async($,on)=>{
