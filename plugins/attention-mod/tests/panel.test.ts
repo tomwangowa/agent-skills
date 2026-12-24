@@ -60,9 +60,10 @@ test('a git read that throws keeps the path and marks the branch unreadable',asy
   expect(shown).toContain('無法讀取');
 });
 
-test('a directory change after the read shows the waiting label, never the old branch',async($,on)=>{
+test('a directory change shows the waiting label while the new read is open, never the old branch',async($,on)=>{
   let here=CWD;
-  const h=host(on,{cwd:()=>here,git:()=>linked('feat/x')});
+  const held=deferred();
+  const h=host(on,{cwd:()=>here,git:()=>here===CWD ? linked('feat/x') : held.promise});
   await begin($);
   await h.clock.advance(1000);
   here='/repo/worktrees/y';
@@ -99,6 +100,106 @@ test('a read that finishes after a session reset is dropped, and its branch neve
   await h.clock.advance(1000);
   expect(await renderedText(pane)).toContain('new/y');
   expect(await renderedText(pane)).not.toContain('old/x');
+});
+
+test('a directory change in the middle of a turn brings the new branch without waiting for the turn to end',async($,on)=>{
+  let here='/repo/docs', branch='main', reads=0;
+  const h=host(on,{cwd:()=>here,git:()=>{ reads+=1; return linked(branch); }});
+  await begin($);
+  await $.turn.start({text:'go',turnId:'turn-one'});
+  await h.clock.advance(1000);
+  const pane=await $.ui.mount(paneTarget('terminal','inline'));
+  await pane.press({key:'toggle-collapse'});
+  expect(await renderedText(pane)).toContain('docs | main');
+  const before=reads;
+  here='/repo'; branch='feat/y';
+  await h.clock.advance(2000);
+  expect(await renderedText(pane)).toContain('repo | feat/y');
+  // One read per directory change, not one per tick.
+  await h.clock.advance(5000);
+  expect(reads).toBe(before+1);
+});
+
+test('a read of a directory the session has already left does not take the branch off the row',async($,on)=>{
+  const held=deferred();
+  let here='/repo', reads=0;
+  const h=host(on,{cwd:()=>here,git:()=>{ reads+=1; return here==='/repo' ? linked('main') : held.promise; }});
+  await begin($);
+  await h.clock.advance(1000);
+  const pane=await $.ui.mount(paneTarget('terminal','inline'));
+  await pane.press({key:'toggle-collapse'});
+  here='/repo/docs';
+  await h.clock.advance(1000);
+  expect(reads).toBe(2);
+  here='/repo';
+  await h.clock.advance(1000);
+  held.resolve(linked('main'));
+  await h.clock.settle();
+  expect(await renderedText(pane)).toContain('repo | main');
+  // The earlier read of this directory still stands, so nothing is read again.
+  await h.clock.advance(3000);
+  expect(reads).toBe(2);
+});
+
+test('a directory left for a third one during its read is skipped, and the third one is read',async($,on)=>{
+  const held=deferred();
+  let here='/repo';
+  // Each directory is its own repository, so a read that is not skipped also shows as a switch to that one's note.
+  const inRepo=(dir,branch)=>({exitCode:0,stdout:`${dir}/.git\n${dir}/.git\n${branch}\n`,stderr:''});
+  const h=host(on,{cwd:()=>here,git:()=>here==='/repo' ? inRepo('/repo','main') : here==='/b' ? held.promise : inRepo('/c','feat/c'),store:()=>undefined});
+  await begin($);
+  await h.clock.advance(1000);
+  const pane=await $.ui.mount(paneTarget('terminal','inline'));
+  await pane.press({key:'toggle-collapse'});
+  here='/b';
+  await h.clock.advance(1000);
+  here='/c';
+  await h.clock.advance(1000);
+  held.resolve(inRepo('/b','feat/b'));
+  await h.clock.advance(2000);
+  expect(await renderedText(pane)).toContain('c | feat/c');
+  expect(h.record.stored).toEqual(['notes:/repo/.git','notes:/c/.git']);
+});
+
+test('a turn that ends while a directory change is being read reads again, so a branch switched meanwhile shows',async($,on)=>{
+  const held=deferred();
+  let here='/repo/docs', branch='main', reads=0;
+  const h=host(on,{cwd:()=>here,git:()=>{ reads+=1; return reads===2 ? held.promise : linked(branch); }});
+  await begin($);
+  await h.clock.advance(1000);
+  const pane=await $.ui.mount(paneTarget('terminal','inline'));
+  await pane.press({key:'toggle-collapse'});
+  here='/repo';
+  await h.clock.advance(1000);
+  expect(reads).toBe(2);
+  branch='feat/y';
+  await $.turn.complete({turnId:'turn-one',answer:'done'});
+  held.resolve(linked('main'));
+  await h.clock.settle();
+  expect(reads).toBe(3);
+  expect(await renderedText(pane)).toContain('repo | feat/y');
+});
+
+test('a directory change read that lands after /clear is dropped',async($,on)=>{
+  const old=deferred(), fresh=deferred();
+  let here='/repo/docs', reads=0;
+  const h=host(on,{cwd:()=>here,git:()=>{ reads+=1; return reads===1 ? linked('main') : reads===2 ? old.promise : fresh.promise; }});
+  await begin($);
+  await h.clock.advance(1000);
+  const pane=await $.ui.mount(paneTarget('terminal','inline'));
+  await pane.press({key:'toggle-collapse'});
+  here='/repo';
+  await h.clock.advance(1000);
+  expect(reads).toBe(2);
+  await $.session.end({reason:'clear',sessionId:'session-one',resume:{}});
+  h.setSession('session-two');
+  await h.clock.advance(1000);
+  old.resolve(linked('old/x'));
+  await h.clock.advance(1000);
+  expect(await renderedText(pane)).not.toContain('old/x');
+  fresh.resolve(linked('new/y'));
+  await h.clock.advance(1000);
+  expect(await renderedText(pane)).toContain('repo | new/y');
 });
 
 test('a turn that starts while a read is in flight reads again once it lands, so the new directory is not left waiting',async($,on)=>{

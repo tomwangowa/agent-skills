@@ -83,7 +83,7 @@ test('inside git the note is keyed by the common dir, which every worktree of th
   expect(h.record.stored).toEqual(['notes:/repo/.git']);
 });
 
-test('a directory change re-keys the note within two ticks, while the worktree row keeps waiting for the next turn',async($,on)=>{
+test('a directory change re-keys the note and updates the worktree row within two ticks',async($,on)=>{
   let here=CWD;
   let common='/repo/.git';
   const h=host(on,{cwd:()=>here,git:()=>linked(common),store:()=>undefined});
@@ -96,7 +96,8 @@ test('a directory change re-keys the note within two ticks, while the worktree r
   expect(h.record.stored).toContain('notes:/other/.git');
   const pane=await $.ui.mount(paneTarget('terminal','inline'));
   await pane.press({key:'page-2'});
-  expect(await renderedText(pane)).toContain('待下一回合更新');
+  expect(await renderedText(pane)).toContain('工作目錄：/other/worktree\n分支：feat/x');
+  expect(await renderedText(pane)).not.toContain('待下一回合更新');
 });
 
 /** Types into the Quick Notes input the way the person would: `change` on each edit, `submit` on Enter. */
