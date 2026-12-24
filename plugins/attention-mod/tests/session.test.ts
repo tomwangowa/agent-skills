@@ -79,8 +79,8 @@ test('each rate-limit window shows its own percentage used',async($,on)=>{
   await h.clock.advance(5000);
   const pane=await $.ui.mount(paneTarget('terminal','inline'));
   const shown=await pageTwo(pane);
-  expect(shown).toContain('額度（5 小時）：11% 已用');
-  expect(shown).toContain('額度（7 天）：24% 已用');
+  expect(shown).toContain('額度（5 小時）：剩餘 89%');
+  expect(shown).toContain('額度（7 天）：剩餘 76%');
 });
 
 test('a usage read that throws keeps the last reading',async($,on)=>{
@@ -91,7 +91,7 @@ test('a usage read that throws keeps the last reading',async($,on)=>{
   fail=true;
   await h.clock.advance(5000);
   const pane=await $.ui.mount(paneTarget('terminal','inline'));
-  expect(await pageTwo(pane)).toContain('額度（5 小時）：11% 已用');
+  expect(await pageTwo(pane)).toContain('額度（5 小時）：剩餘 89%');
 });
 
 test('the skill row reads the listing as included of total',async($,on)=>{

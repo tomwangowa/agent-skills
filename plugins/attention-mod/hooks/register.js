@@ -3,14 +3,16 @@ import {buildSnapshot} from './snapshot.js';
 import {parseSummary, summarySystemPrompt, unwrapSummaryJson} from './summary.js';
 import {createSchedule, claimSnapshot, settleRequest} from './scheduler.js';
 import {paneRows, inlineFields, footerNotes, sectionById, inputRowNodes, collapsedLine, pageFromArgs, pageSections} from './view.js';
-import {colorFor} from './theme.js';
+import {colorFor, settingsFrom, resolveBackground, activeTheme, toneColor} from './theme.js';
 import {VERSION} from './meta.js';
 import {entryFromAppend, OBSERVED_DOORS, SUMMARY_DOORS} from './inputs.js';
 import {buildTeamsLink, composeMessage, parseRecipient, recipientStatus, SETUP_STEPS, SETUP_HEADLINE, SETUP_COPY_HINT} from './feedback.js';
 import {GIT_ARGS, GIT_TIMEOUT_MS, FAILED_READ, parseWorktree, worktreeView, rowBranch} from './worktree.js';
 import {noteEnded, agentsView} from './agents.js';
 import {EMPTY_TOKENS, addUsage} from './usage.js';
-import {statusSegments, segmentsAnsi, segmentsText} from './statusline.js';
+import {statusSegments, segmentsAnsi, segmentsText, stripControls, styleRow} from './statusline.js';
+import {previewModel} from './preview.js';
+import {uiFrom} from './ui-state.js';
 import {createNotes, keyFor, beginRead, loaded, loadFailed, edit, nextSave, saveStarted, saveSettled, switchKey, NOTE_LIMIT} from './notes.js';
 
 let state = createState(UNKNOWN_SESSION);
@@ -18,10 +20,10 @@ const schedule = createSchedule();
 let sequence = 0;
 let timer = null;
 let reading = false;
+// closed, collapsed, page and parked are the view: they survive /clear and resume, and saveUi keeps them across a reload.
 let closed = false;
-// A view preference, so it survives /clear and resume; only a reload returns the pane to expanded.
 let collapsed = false;
-// Which page the panel shows (1 to 3). Like collapsed, it survives /clear and resume; only a reload returns it to page one.
+// Which page the panel shows (1 to 4).
 let page = 1;
 // Dock only: the dock cannot shrink, so folding it closes the pane and draws a one-line row in the status line instead.
 let parked = false;
@@ -41,6 +43,12 @@ let feedback = closedFeedback();
 let recipient = null;
 // Why there is no recipient, so an unset value and a mistyped one get different guidance.
 let recipientNotice = 'unset';
+// The appearance settings, and Claude Code's own theme as last read: null until a read succeeds, which counts as dark.
+let settings = settingsFrom();
+let claudeTheme = null;
+// The Theme page's write: one at a time, and why the last one failed, shown under that theme.
+let applying = false;
+let applyError = null;
 // The worktree read and the directory it was taken in; null hides the row. Reads run one at a time (readBranch).
 let worktreeRead = null;
 let branchInFlight = false;
@@ -87,13 +95,45 @@ function redraw($) {
   if (parked) syncParkedStatus($);
 }
 
+/** Stores the view, because changing a setting reloads the mod. A failed write only costs the view on the next reload. */
+async function saveUi($) {
+  try { await $.state.set({plugin:'attention-mod', key:'ui'}, {parked, closed, collapsed, page}); } catch { /* The view on screen is unaffected. */ }
+}
+
+/** Puts back the view an earlier load stored. A new session has none and keeps the initial one. */
+async function restoreUi($) {
+  try {
+    const stored = (await $.state.get({plugin:'attention-mod', key:'ui'})).value;
+    if (stored === undefined) return;
+    ({parked, closed, collapsed, page} = uiFrom(stored));
+  } catch { return; }
+  // The person was looking at these values a moment ago, so they do not wait for the fifth tick.
+  void refreshSession($);
+  // An earlier load may have pinned the plain-text row, and only this one is left to clear it.
+  if (parked) try { $.ui.status(undefined); } catch { /* The next pin replaces it. */ }
+}
+
+/** The theme for one placement: the dock follows Claude Code's own background, everything else the terminal's. */
+function themeFor(placement) {
+  const {background, dock} = resolveBackground(settings.background, claudeTheme);
+  return activeTheme(settings, background, placement === 'dock' ? dock : background);
+}
+
+/** Claude Code's theme, read from its /config row. A failed read keeps the last one. */
+async function readClaudeTheme($) {
+  try {
+    const rows = await $.config.list();
+    claudeTheme = rows.find(row => row.key === 'theme')?.value ?? null;
+  } catch { /* Keep the last theme. */ }
+}
+
 /** The values of the folded row, shared by the status line, the narrow folded pane and the plain-text stand-in. */
 function statusFacts() {
   return {
     waiting: state.waits.length ? collapsedLine(paneRows(state, now)).text : null,
     model: session.model, effort: session.effort,
     branch: rowBranch(worktreeRead, cwdNow), cwd: cwdNow,
-    percent: session.context?.percent ?? null,
+    percent: session.context?.percent ?? null, rateLimits: session.rateLimits, cost: session.cost,
   };
 }
 
@@ -112,7 +152,7 @@ function syncParkedStatus($) {
     if (ticks - rowDrawnTick <= 1) clearPinned($);
     else if (ticks - parkedTick >= 2) {
       // No plugin name here: the host prefixes the line with it.
-      $.ui.status(segmentsText(statusSegments(statusFacts(), {hint:true})));
+      $.ui.status(segmentsText(statusSegments(statusFacts(), {hint:true}), themeFor('row')));
       statusPinned = true;
     }
   } catch { /* A failed status line must not disturb the caller. */ }
@@ -131,6 +171,7 @@ async function park($) {
   clearedInDrawAt = null;
   parkedTick = ticks;
   rowDrawnTick = -Infinity;
+  void saveUi($);
   void refreshSession($);
   redraw($);
   try { await $.ui.close({id:'attention-mod'}); } catch { /* A refused close leaves the pane open beside the status. */ }
@@ -262,7 +303,7 @@ async function refreshPanel($) {
 }
 
 /**
- * Model and usage for page two, read every five ticks. Both are read-only, and the usage read asks for the summary
+ * Model and usage for page two and Claude Code's theme, read every five ticks. All are read-only, and the usage read asks for the summary
  * breakdown, which is estimated locally and sends nothing. A read that throws keeps the value it had.
  */
 async function refreshSession($) {
@@ -281,6 +322,7 @@ async function refreshSession($) {
       session = {...session, context: usage.context ?? null, cost: usage.cost ?? null, rateLimits: usage.rateLimits, skills: skills ? {loaded: skills.includedSkills, total: skills.totalSkills} : null, mcpTools: Array.isArray(mcpTools) ? mcpTools.length : null};
     }
     catch { /* Keep the last usage reading. */ }
+    await readClaudeTheme($);
   } finally { sessionInFlight = false; }
 }
 
@@ -359,9 +401,30 @@ async function writeNote($, key, text) {
 
 /** Leaving Quick Notes saves what is typed there, so that text does not wait on a timer for a page nobody shows. */
 function setPage($, next) {
-  if (page === 3 && next !== 3) void persistNotes($, true);
+  if (page === 4 && next !== 4) void persistNotes($, true);
   page = next;
+  void saveUi($);
   redraw($);
+}
+
+/**
+ * Sets one theme setting for the person who pressed the button. A write that lands reloads the mod before it resolves,
+ * so what must outlive the reload is stored first, and a note that cannot be stored stops the write.
+ */
+async function applyTheme($, field, name) {
+  if (applying) return;
+  applying = true;
+  applyError = null;
+  const fail = reason => { applyError = {name, reason}; };
+  try {
+    await saveUi($);
+    await persistNotes($, true);
+    if (notes.dirty) { fail('Quick Notes 有文字還沒存好，先到 /attention 4 處理'); return; }
+    const {deny} = await $.config.set({key:`attention-mod.${field}`, value:name});
+    if (deny !== undefined) fail(stripControls(deny));
+  }
+  catch { fail('無法寫入設定'); }
+  finally { applying = false; redraw($); }
 }
 
 /** Reads one note from the store. A result for a key that is no longer on screen changes nothing, which loaded() checks. */
@@ -425,6 +488,8 @@ async function rebind($) {
       if (state.sessionId === UNKNOWN_SESSION || sessionId === state.sessionId) return;
       apply({type:'session-reset', sessionId, at:await $.clock.now()});
     }
+    // /clear empties $.state, so the view on screen is stored again for the next reload.
+    void saveUi($);
     // /clear emits no session.start, so the newly bound conversation takes its branch read here.
     void readBranch($);
     void restore($);
@@ -436,6 +501,7 @@ async function rebind($) {
 export function register(on, options) {
   recipient = parseRecipient(options?.feedbackRecipient);
   recipientNotice = recipientStatus(options?.feedbackRecipient);
+  settings = settingsFrom(options);
   on('session.start', async ($, e, next) => {
     const result = await next(e);
     try {
@@ -443,11 +509,14 @@ export function register(on, options) {
       endingSessionId = null;
       now = await $.clock.now();
       if (state.inputsSince === null) state = {...state, inputsSince:now};
-      await $.command.register({name:'attention', description:'開啟目前工作脈絡面板；/attention 1–3 切頁', immediate:true});
+      await $.command.register({name:'attention', description:'開啟目前工作脈絡面板；/attention 1–4 切頁', immediate:true});
       startTimer($);
       void restore($);
       void readBranch($);
-      if (!closed && e.isInteractive) await $.ui.open({id:'attention-mod', title:`你到底在忙什麼 v${VERSION}`, rows:18, columns:48});
+      // Both come before the panel opens: a folded or closed one must not open, and an open one must not flash the wrong colours.
+      await restoreUi($);
+      await readClaudeTheme($);
+      if (!closed && !parked && e.isInteractive) await $.ui.open({id:'attention-mod', title:`你到底在忙什麼 v${VERSION}`, rows:18, columns:48});
     } catch { /* Panel setup cannot block the main session. */ }
     return result;
   });
@@ -571,10 +640,11 @@ export function register(on, options) {
       // Redraws the status line without the row.
       redraw($);
     }
+    void saveUi($);
     await $.ui.open({id:'attention-mod', title:`你到底在忙什麼 v${VERSION}`, rows:18, columns:48});
     return {};
   });
-  on('ui.close', {id:'attention-mod'}, ($, e, next) => { closed = true; return next(e); });
+  on('ui.close', {id:'attention-mod'}, ($, e, next) => { closed = true; void saveUi($); return next(e); });
   // While parked, one coloured row goes under whatever the person's own status line printed.
   on('ui.render', {component:'StatusLine'}, ($, e, next) => {
     if (!parked) return next(e);
@@ -584,7 +654,7 @@ export function register(on, options) {
       const rows = kept ? kept.split('\n').length : 0;
       if (rows + 1 <= e.props.maxRows) {
         // The reset keeps a colour the person's script left open from bleeding into this row.
-        const row = '\u001b[0m' + segmentsAnsi(statusSegments(statusFacts(), {hint:true}));
+        const row = '\u001b[0m' + segmentsAnsi(statusSegments(statusFacts(), {hint:true}), themeFor('row'));
         text = kept ? `${kept}\n${row}` : row;
       }
     } catch { /* The person's status line is drawn unchanged. */ }
@@ -605,17 +675,37 @@ export function register(on, options) {
     const view = paneRows(state, now, {worktree, agents:agentsView(agentsRead, now, endedAt), agentsExpanded, permissionExpanded, session});
     // Only the dock reliably has the height for bordered sections; any other placement keeps the compact layout.
     const dock = e.props.placement === 'dock';
+    const theme = themeFor(e.props.placement);
     // The dock's height belongs to the host, so folding it would only leave a tall empty frame.
-    const header = drawHeader(view, els, dock ? () => park($) : () => { collapsed = !collapsed; if (collapsed) void refreshSession($); redraw($); }, e.props.placement);
-    if (collapsed && !dock) return els.Box({flexDirection:'column', children:[header, drawFoldedRow(els)]});
+    const header = drawHeader(view, els, dock ? () => park($) : () => { collapsed = !collapsed; void saveUi($); if (collapsed) void refreshSession($); redraw($); }, e.props.placement);
+    if (collapsed && !dock) return els.Box({flexDirection:'column', children:[header, drawFoldedRow(els, theme)]});
     // The tab strip sits under the title in every expanded layout; each page then draws only its own sections.
     const head = [header, drawTabs(els, page, n => setPage($, n))];
     const pageView = {...view, sections: pageSections(view, page)};
-    const body = dock ? drawDock($, pageView, els, head, page !== 2) : page === 1 ? drawInline(pageView, els, e.props.bodyColumns, head) : drawInlineSections($, pageView, els, e.props.bodyColumns, head);
-    // The feedback form sits at the foot of page two; Quick Notes fills page three.
-    const foot = page === 3 ? drawNotes($, els) : page === 2 ? drawFeedback($, els) : [];
+    const body = dock ? drawDock($, pageView, els, theme, head, page !== 2) : page === 1 ? drawInline(pageView, els, theme, e.props.bodyColumns, head) : drawInlineSections($, pageView, els, theme, e.props.bodyColumns, head);
+    // The feedback form sits at the foot of page two; the Theme page and Quick Notes fill pages three and four.
+    const foot = page === 4 ? drawNotes($, els) : page === 3 ? drawThemes($, els, dock) : page === 2 ? drawFeedback($, els) : [];
     return els.Box({flexDirection:'column', children:[...body, ...foot]});
   });
+}
+
+/** The Theme page: each theme as it would look here, with a button on the ones not in use. */
+function drawThemes($, {Box, Text, Button}, dock) {
+  const resolved = resolveBackground(settings.background, claudeTheme);
+  const {heading, applyLabel, field, themes} = previewModel(statusFacts(), settings, resolved, dock ? resolved.dock : resolved.background);
+  return [
+    Text({wrap:'wrap', children:heading}),
+    ...themes.map(({name, active, runs, accent, input}) => Box({flexDirection:'column', marginTop:1, children:[
+      Box({flexDirection:'row', children:[
+        Text({bold:true, children:`${name} `}),
+        active ? Text({color:colorFor('success'), children:'● 使用中'}) : Button({key:`apply-${name}`, label:applyLabel, onPress:() => applyTheme($, field, name)}),
+      ]}),
+      runs.length ? Text({wrap:'truncate', children:drawRuns(Text, runs)}) : Text({dimColor:true, children:'讀取中…'}),
+      Text({children:[Text({bold:true, color:accent, children:'摘要'}), ' ', Text({bold:true, color:input, children:'外部輸入'})]}),
+      ...(applyError?.name === name ? [Text({color:colorFor('danger'), wrap:'wrap', children:applyError.reason})] : []),
+    ]})),
+    Box({marginTop:1, children:[Text({dimColor:true, wrap:'wrap', children:'背景與分隔符號請到 /config 修改'})]}),
+  ];
 }
 
 /** Quick Notes. The input mounts only once the stored note is in hand, so a failed read can never be written over. */
@@ -680,21 +770,22 @@ function drawFeedback($, {Box, Text, Button, Input, Link}) {
 }
 
 /** The status line's fields as coloured text, for a pane folded in place. No hint: the expand button is beside it. */
-function drawFoldedRow({Text}) {
+function drawFoldedRow({Text}, theme) {
   const segments = statusSegments(statusFacts(), {hint:false});
   if (!segments.length) return Text({dimColor:true, wrap:'truncate', children:'讀取中…'});
-  return Text({wrap:'truncate', children:segments.flatMap((segment, index) => [
-    ...(index ? [Text({dimColor:true, children:' | '})] : []),
-    Text({color:colorFor(segment.tone), bold:segment.bold, children:segment.text}),
-    ...(segment.note ? [Text({dimColor:true, children:` (${segment.note})`})] : []),
-  ])});
+  return Text({wrap:'truncate', children:drawRuns(Text, styleRow(segments, theme))});
+}
+
+/** The folded row's styled runs as Text nodes. */
+function drawRuns(Text, runs) {
+  return runs.map(({text, color, background, bold, dim}) => Text({color, backgroundColor:background, bold, dimColor:dim, children:text}));
 }
 
 /** A dot then a coloured bold label, shared by both layouts so "● 動作：正在執行" reads the same. */
-function labelled(Text, row, tone, wrap = 'wrap') {
-  return Text({wrap, children:[
-    ...(row.dot ? [Text({color:colorFor(row.dot), children:'● '})] : []),
-    Text({bold:true, color:colorFor(tone), children:`${row.label}：`}),
+function labelled(Text, theme, row, tone) {
+  return Text({wrap:'wrap', children:[
+    ...(row.dot ? [Text({color:toneColor(theme, row.dot), children:'● '})] : []),
+    Text({bold:true, color:toneColor(theme, tone), children:`${row.label}：`}),
     row.text,
   ]});
 }
@@ -711,9 +802,9 @@ function drawHeader(view, {Box, Text, Button}, toggle, placement) {
 
 /**
  * Page tabs, in hotkey order. The digit hotkeys work while the panel has focus; the current page's label carries a dot.
- * Quick Notes (page 3) has no tab for now: `/attention 3` still opens it, and its store and saved notes are kept.
+ * Quick Notes (page 4) has no tab for now: `/attention 4` still opens it, and its store and saved notes are kept.
  */
-const PAGE_TABS = [[1, '即時'], [2, '更多']];
+const PAGE_TABS = [[1, '即時'], [2, '更多'], [3, 'Theme']];
 function drawTabs({Box, Button}, current, choose) {
   return Box({flexDirection:'row', children:PAGE_TABS.map(([n, name]) => Button({key:`page-${n}`, hotkey:String(n), label:n === current ? `● ${name}` : name, onPress:() => choose(n)}))});
 }
@@ -722,19 +813,19 @@ function drawTabs({Box, Button}, current, choose) {
  * Bordered sections for the dock, which has the height for them. `titled` false drops each heading (page two):
  * its rows carry their own labels, and a title row left with nothing to show is not drawn.
  */
-function drawDock($, view, {Box, Text, Button}, head, titled = true) {
+function drawDock($, view, {Box, Text, Button}, theme, head, titled = true) {
   // A lone dock pane gets no tab strip, so the frame shows no title; the body carries it instead.
-  return [...head, ...view.sections.map(section => Box({flexDirection:'column', borderStyle:'round', borderColor:colorFor(section.tone), paddingX:1, children:[
+  return [...head, ...view.sections.map(section => Box({flexDirection:'column', borderStyle:'round', borderColor:toneColor(theme, section.tone), paddingX:1, children:[
     ...(titled || section.meta ? [Box({flexDirection:'row', justifyContent:'space-between', children:[
       // No brackets: the host's Button draws "[ label ]", so only things you can press may wear them.
-      ...(titled ? [Text({bold:true, color:colorFor(section.tone), wrap:'truncate', children:section.label})] : []),
+      ...(titled ? [Text({bold:true, color:toneColor(theme, section.tone), wrap:'truncate', children:section.label})] : []),
       ...(section.meta ? [Text({dimColor:true, wrap:'truncate', children:section.meta})] : []),
       ...(titled && section.toggle ? [toggleButton($, Button, section.toggle)] : []),
     ]})] : []),
     ...(section.id === 'inputs'
       ? (section.empty ? [Text({dimColor:true, wrap:'truncate', children:section.empty})] : inputRowNodes(section.rows, {Box, Text}, 0))
-      : section.rows.map(row => labelled(Text, row, section.tone))),
-    ...section.notes.map(note => Text({wrap:'wrap', color:colorFor(note.tone), dimColor:note.tone === 'muted', children:note.text})),
+      : section.rows.map(row => labelled(Text, theme, row, section.tone))),
+    ...section.notes.map(note => Text({wrap:'wrap', color:toneColor(theme, note.tone), dimColor:note.tone === 'muted', children:note.text})),
     // With no title row, the button follows what it expands.
     ...(!titled && section.toggle ? [toggleButton($, Button, section.toggle)] : []),
   ]}))];
@@ -750,31 +841,31 @@ function toggleButton($, Button, {id, expanded, open, close}) {
 }
 
 /** The 0.2.0 flat rows with colour added; used wherever height is scarce. */
-function drawInline(view, els, bodyColumns, head) {
+function drawInline(view, els, theme, bodyColumns, head) {
   const {Text} = els;
   const inputs = sectionById(view, 'inputs');
   return [
     ...head,
     // Box borders draw all four sides, so the rule is a line of box-drawing cells sized to the body.
     Text({dimColor:true, wrap:'truncate', children:'─'.repeat(Math.max(1, bodyColumns))}),
-    ...inlineFields(view).map(field => labelled(Text, field, field.tone)),
-    Text({wrap:'truncate', children:[Text({bold:true, color:colorFor(inputs.tone), children:`${inputs.label}：`}), inputs.empty ?? '']}),
+    ...inlineFields(view).map(field => labelled(Text, theme, field, field.tone)),
+    Text({wrap:'truncate', children:[Text({bold:true, color:toneColor(theme, inputs.tone), children:`${inputs.label}：`}), inputs.empty ?? '']}),
     ...inputRowNodes(inputs.rows, els, 2),
-    ...inputs.notes.map(note => Text({wrap:'wrap', color:colorFor(note.tone), dimColor:note.tone === 'muted', children:note.text})),
+    ...inputs.notes.map(note => Text({wrap:'wrap', color:toneColor(theme, note.tone), dimColor:note.tone === 'muted', children:note.text})),
     Text({wrap:'wrap', children:''}),
-    ...footerNotes(view).map(note => Text({wrap:'wrap', color:colorFor(note.tone), dimColor:note.tone === 'muted', children:note.text})),
+    ...footerNotes(view).map(note => Text({wrap:'wrap', color:toneColor(theme, note.tone), dimColor:note.tone === 'muted', children:note.text})),
   ];
 }
 
-/** Pages two and three in the flat layout: each section's rows in order, with no heading; each row's own label says what it is. */
-function drawInlineSections($, view, els, bodyColumns, head) {
+/** Pages two to four in the flat layout: each section's rows in order, with no heading; each row's own label says what it is. */
+function drawInlineSections($, view, els, theme, bodyColumns, head) {
   const {Text} = els;
   return [
     ...head,
     Text({dimColor:true, wrap:'truncate', children:'─'.repeat(Math.max(1, bodyColumns))}),
     ...view.sections.flatMap(section => [
-      ...section.rows.map(row => labelled(Text, row, section.tone)),
-      ...section.notes.map(note => Text({wrap:'wrap', color:colorFor(note.tone), dimColor:note.tone === 'muted', children:note.text})),
+      ...section.rows.map(row => labelled(Text, theme, row, section.tone)),
+      ...section.notes.map(note => Text({wrap:'wrap', color:toneColor(theme, note.tone), dimColor:note.tone === 'muted', children:note.text})),
       ...(section.toggle ? [toggleButton($, els.Button, section.toggle)] : []),
     ]),
   ];

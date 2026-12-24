@@ -1,4 +1,4 @@
-import {EMPTY_TOKENS, formatContext, formatTokens, modeLabel, PERMISSION_HELP} from './usage.js';
+import {EMPTY_TOKENS, formatContext, formatTokens, modeLabel, percentLeft, PERMISSION_HELP} from './usage.js';
 import {VERSION} from './meta.js';
 
 /** Local wall-clock HH:MM for a clock reading in milliseconds; follows the host time zone. */
@@ -90,6 +90,11 @@ export function paneRows(state, now, extras = {}) {
 
 const WINDOW_LABELS = {five_hour: '5 小時', seven_day: '7 天'};
 
+function leftText(percentUsed) {
+  const left = percentLeft(percentUsed);
+  return left === null ? '未知' : `剩餘 ${left}%`;
+}
+
 /**
  * The model, permission, token and quota sections. Only drawn when the caller passes session reads; an unknown value
  * says 未知 or 尚無讀數.
@@ -100,7 +105,7 @@ function sessionSectionsOf({model, effort, rateLimits, skills, mcpTools, mode = 
     {label:'努力程度', text:effort == null ? '未知' : String(effort)},
   ]};
   const windows = rateLimits?.length
-    ? rateLimits.map(limit => ({label:`額度（${WINDOW_LABELS[limit.kind] ?? limit.kind}）`, text:`${limit.percentUsed}% 已用`}))
+    ? rateLimits.map(limit => ({label:`額度（${WINDOW_LABELS[limit.kind] ?? limit.kind}）`, text:leftText(limit.percentUsed)}))
     : [{label:'額度', text:'尚無讀數'}];
   const usageSection = {id:'usage', label:'額度與載入', tone:'muted', meta:null, notes:[], rows:[
     ...windows,
@@ -115,19 +120,19 @@ function sessionSectionsOf({model, effort, rateLimits, skills, mcpTools, mode = 
     rows:[
       {label:'Context', text:formatContext(context)},
       {label:'Token', text:`輸入 ${formatTokens(tokens.input)}、輸出 ${formatTokens(tokens.output)}、快取讀 ${formatTokens(tokens.cacheRead)}、快取寫 ${formatTokens(tokens.cacheWrite)}`},
-      {label:'花費', text:Number.isFinite(cost?.usd) ? `$${cost.usd.toFixed(2)}（整個對話的估計）` : '未知'},
+      {label:'花費', text:Number.isFinite(cost?.usd) ? `$${cost.usd.toFixed(2)}（整個對話的估計${cost.hasUnknownPrice ? '，含價格未知的模型' : ''}）` : '未知'},
     ],
     notes:[{text:'Token 是面板載入、/clear 或 /resume 起累計', tone:'muted'}]};
   return [modelSection, permissionSection, tokenSection, usageSection];
 }
 
-/** Which sections each page draws, in page order. Page three draws its own input, so it has none here. */
-const PAGE_SECTIONS = {1: ['summary', 'live', 'agents', 'inputs'], 2: ['worktree', 'model', 'permission', 'tokens', 'usage'], 3: []};
+/** Which sections each page draws, in page order. Pages three (Theme) and four (Quick Notes) draw their own content. */
+const PAGE_SECTIONS = {1: ['summary', 'live', 'agents', 'inputs'], 2: ['worktree', 'model', 'permission', 'tokens', 'usage'], 3: [], 4: []};
 
-/** The page a /attention argument names: only exactly 1, 2 or 3 once trimmed; anything else keeps the current page. */
+/** The page a /attention argument names: only exactly 1 to 4 once trimmed; anything else keeps the current page. */
 export function pageFromArgs(args) {
   const word = String(args ?? '').trim();
-  return ['1', '2', '3'].includes(word) ? Number(word) : null;
+  return ['1', '2', '3', '4'].includes(word) ? Number(word) : null;
 }
 
 /** The sections a page draws, in page order. A section the read did not produce is absent, not blank. */

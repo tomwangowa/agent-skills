@@ -174,3 +174,76 @@ test('a prompt sent right after a fork, before the timer sees the new ID, is kep
   expect(sources.some(s=>s.text==='forked task')).toBe(true);
   expect(sources.some(s=>s.text==='parent task')).toBe(false);
 });
+
+const view=patch=>({parked:false,closed:false,collapsed:false,page:1,...patch});
+const statusLine={plugin:'attention-mod',surface:'terminal',component:'StatusLine',requestId:'status',props:{text:'mine',isManaged:false,isWorking:false,maxRows:5,columns:120}};
+
+test('a panel folded before a reload stays folded, with its row filled in at once',async($,on)=>{
+  // Folding does not mark the panel closed: the host does not raise ui.close for this mod's own close.
+  const h=host(on,{ui:view({parked:true})});
+  await begin($);
+  expect(h.record.opens).toEqual([]);
+  // The text an earlier load pinned is unknown to this one, so it is cleared once.
+  expect(h.record.statuses).toEqual([undefined]);
+  await h.clock.advance(1000);
+  await $.ui.mount(statusLine);
+  expect(h.record.statusLines.at(-1)).toContain('claude-haiku-5-5');
+});
+
+test('a panel closed before a reload stays closed',async($,on)=>{
+  const h=host(on,{ui:view({closed:true})});
+  await begin($);
+  expect(h.record.opens).toEqual([]);
+  expect(h.record.statuses).toEqual([]);
+});
+
+test('the page and the inline fold come back after a reload',async($,on)=>{
+  const h=host(on,{ui:view({page:2,collapsed:true})});
+  await begin($);
+  expect(h.record.opens.length).toBe(1);
+  const pane=await $.ui.mount(paneTarget('terminal','inline'));
+  expect(await renderedText(pane)).toContain('展開面板');
+  await pane.press({key:'toggle-collapse'});
+  expect(await renderedText(pane)).toContain('● 更多');
+});
+
+test('a stored view that cannot be read opens the panel as usual',async($,on)=>{
+  const h=host(on,{ui:()=>{ throw new Error('state read failed'); }});
+  await begin($);
+  expect(h.record.opens.length).toBe(1);
+});
+
+test('folding, turning a page, reopening and closing are each stored',async($,on)=>{
+  const h=host(on);
+  await begin($);
+  const inline=await $.ui.mount(paneTarget('terminal','inline'));
+  await inline.press({key:'page-2'});
+  expect(h.record.ui).toMatchObject({page:2,collapsed:false});
+  await inline.press({key:'toggle-collapse'});
+  expect(h.record.ui).toMatchObject({page:2,collapsed:true});
+  await inline.unmount();
+  const dock=await $.ui.mount(paneTarget());
+  await dock.press({key:'toggle-collapse'});
+  expect(h.record.ui).toMatchObject({parked:true});
+  await $.command.run({command:'attention',args:'1',origin:{kind:'composer'}});
+  expect(h.record.ui).toMatchObject({parked:false,closed:false,page:1});
+});
+
+test('an open panel put back by a reload has its session values at once, not after five ticks',async($,on)=>{
+  const h=host(on,{ui:view({page:2})});
+  await begin($);
+  await h.clock.advance(1000);
+  expect(await renderedText(await $.ui.mount(paneTarget('terminal','inline')))).toContain('模型：claude-haiku-5-5');
+});
+
+test('the view is stored again after /clear, which empties what the session kept',async($,on)=>{
+  const h=host(on);
+  await begin($);
+  const dock=await $.ui.mount(paneTarget());
+  await dock.press({key:'toggle-collapse'});
+  await $.session.end({reason:'clear',sessionId:'session-one',resume:{}});
+  h.record.ui=undefined;
+  h.setSession('session-two');
+  await h.clock.advance(1000);
+  expect(h.record.ui).toMatchObject({parked:true,page:1});
+});
