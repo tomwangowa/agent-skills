@@ -490,6 +490,31 @@ test('the folded row and page two measure context against the compaction window'
   expect(await renderedText(await onPageTwo(pane))).toContain('Context：46%（184k / 400k）');
 });
 
+test('the folded row uses the short model name, page two the full one, and a name read for another model is not shown',async($,on)=>{
+  let model='claude-opus-5-6', named={model:'claude-opus-5-6',modelLabel:'Opus 5.6'}, fail=false;
+  const h=host(on,{sessionModel:()=>model,usage:()=>{ if(fail) throw new Error('usage read failed'); return {startedAt:0,context:{window:1000000,breakdown:named},rateLimits:[]}; }});
+  await begin($);
+  await h.clock.advance(5000);
+  const pane=await $.ui.mount(paneTarget('terminal','inline'));
+  await pane.press({key:'toggle-collapse'});
+  expect(await renderedText(pane)).toContain('Opus 5.6');
+  expect(await renderedText(pane)).not.toContain('claude-opus-5-6');
+  fail=true;
+  await h.clock.advance(5000);
+  expect(await renderedText(pane)).toContain('Opus 5.6');
+  expect(await renderedText(pane)).not.toContain('claude-opus-5-6');
+  fail=false;
+  model='claude-haiku-5-5';
+  await h.clock.advance(5000);
+  expect(await renderedText(pane)).toContain('claude-haiku-5-5');
+  expect(await renderedText(pane)).not.toContain('Opus');
+  named={model:'claude-haiku-5-5',modelLabel:'Haiku 5.5'};
+  await h.clock.advance(5000);
+  expect(await renderedText(pane)).toContain('Haiku 5.5');
+  await pane.press({key:'toggle-collapse'});
+  expect(await renderedText(await onPageTwo(pane))).toContain('模型：claude-haiku-5-5');
+});
+
 test('a slow model read does not undo the tokens counted while it was open',async($,on)=>{
   const held=deferred();
   const h=host(on,{sessionModel:async()=>{ await held.promise; return 'claude-slow'; },step:()=>usageOf(9,9,9,9)});

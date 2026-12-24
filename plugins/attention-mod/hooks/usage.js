@@ -35,6 +35,15 @@ export function contextFill(context) {
   return {percent: Math.min(100, Math.round(tokens / limit * 100)), tokens, window: limit};
 }
 
+/**
+ * The name the status line shows (`Opus 5.6`), or the full id when Claude Code has no name for the model. `named` is
+ * what the last usage read said; right after a switch it still names the model before, so its id has to match.
+ */
+export function shortModel(model, named) {
+  const label = named?.id === model && typeof named?.label === 'string' ? named.label.trim() : '';
+  return label || model;
+}
+
 export function formatContext(context) {
   const {percent, tokens, window} = context ?? {};
   if (![percent, tokens, window].every(Number.isFinite)) return '未知';

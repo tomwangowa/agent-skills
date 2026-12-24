@@ -1,5 +1,5 @@
 import {test, expect} from 'claude-code/testing';
-import {contextFill, EMPTY_TOKENS, addUsage, formatTokens, formatContext, modeLabel, PERMISSION_HELP, percentLeft, quotaTone, formatCost} from '../hooks/usage.js';
+import {contextFill, shortModel, EMPTY_TOKENS, addUsage, formatTokens, formatContext, modeLabel, PERMISSION_HELP, percentLeft, quotaTone, formatCost} from '../hooks/usage.js';
 
 test('token counts add up and a missing usage changes nothing', () => {
   const step = {input_tokens:10, output_tokens:2, cache_read_input_tokens:300, cache_creation_input_tokens:4, model:'m'};
@@ -28,6 +28,18 @@ test('context is measured against the compaction window, as the status line meas
   expect(contextFill({percent:13, tokens:130000, window:1000000, breakdown:{rawMaxTokens:100000}}).percent).toBe(100);
   // Rounded here, so the colour is picked from the number on screen.
   expect(contextFill({percent:32, tokens:318400, window:1000000, breakdown:{rawMaxTokens:400000}}).percent).toBe(80);
+});
+
+test('the short model name is the host label, and only for the model it was read with', () => {
+  const opus = {id:'claude-opus-5-6', label:'Opus 5.6'};
+  expect(shortModel('claude-opus-5-6', opus)).toBe('Opus 5.6');
+  // Just switched: the label still belongs to the model before.
+  expect(shortModel('claude-haiku-5-5', opus)).toBe('claude-haiku-5-5');
+  // No label for a model Claude Code does not know, and the maker stays in its name.
+  expect(shortModel('gpt-5.2-codex', {id:'gpt-5.2-codex', label:undefined})).toBe('gpt-5.2-codex');
+  for (const label of ['', '  ', 5]) expect(shortModel('claude-opus-5-6', {id:'claude-opus-5-6', label})).toBe('claude-opus-5-6');
+  expect(shortModel('claude-opus-5-6', null)).toBe('claude-opus-5-6');
+  expect(shortModel(null, opus)).toBe(null);
 });
 
 test('context stays unread before the first response, though the breakdown already estimates one', () => {
