@@ -260,10 +260,26 @@ VERIFIED：
 
 - 2.1.358，184k tokens：0.9.0 的收起行與第二頁是 18%，0.9.1 是 46%，狀態列是 46%。關掉自動壓縮時，0.9.1 與狀態列都是 18%。
 - 2.1.358 的狀態列在這幾種情況都等於 `tokens / rawMaxTokens`：預設、關掉自動壓縮、`CLAUDE_CODE_AUTO_COMPACT_WINDOW`、回合中途（工具結果已送出、等下一次回應）、用量超過視窗（停在 100）。2.1.352 只測了預設與設 `CLAUDE_CODE_AUTO_COMPACT_WINDOW`，也相符。
-- 預設的 400k 來自 `autocompactSource: experiment`，其他版本或帳號可能是 1M（2.1.352 就是），那時兩種算法結果相同。
+- 預設的 400k 來自 `autocompactSource: experiment`，其他版本或帳號可能是 1M，那時兩種算法結果相同。2.1.352 測到 1M 是因為該版不認得 `claude-opus-5-6`；用 `claude-opus-5-5` 時也是 400k（見 0.9.2）。
 
 NOT VERIFIED：
 
 - 0.9.1 在登入的真實 session 的畫面。
 - 壓縮後、中途換模型、`/resume` 後，兩邊是否仍一致。
 - 2.1.352 載入 0.9.1 的畫面（只比對過它回傳的數值）。
+
+## 0.9.2 收起行用簡短的模型名稱（2026-12-24，macOS）
+
+用獨立的空白設定目錄與本機假 API（沒有呼叫真的模型），同一畫面比對狀態列指令收到的 `model.display_name`：
+
+VERIFIED：
+
+- 2.1.358：`claude-opus-5-6` 的收起行與狀態列都是 `Opus 5.6`，第二頁是完整代號。用 `/model` 換成 `claude-haiku-5-5`，並確認假 API 收到新模型的主對話請求、回應 100k tokens 後，兩邊都從 `Opus 5.6`、46% 變成 `Haiku 5.5`、25%。
+- 2.1.358：`gpt-5.2-codex` 沒有簡短名稱，兩邊都顯示完整代號。`kimi-k2` 與 `qwen3-max` 只確認過 Claude Code 沒有給簡短名稱，沒有看畫面。
+- 2.1.352：載入 0.9.2，`claude-opus-5-5` 的收起行與狀態列都是 `Opus 5.5`、46%，第二頁是 `46%（184k / 400k）`。不用 `claude-opus-5-6`，因為該版不認得它（`autocompactSource` 是 `unknown-model`）。
+
+NOT VERIFIED：
+
+- 登入的真實 session 的畫面。
+- 剛換模型、簡短名稱還沒更新的那一刻（只有自動化測試）。
+- 壓縮後與 `/resume` 後的名稱與 context 用量。

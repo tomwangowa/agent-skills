@@ -9,7 +9,7 @@ import {entryFromAppend, OBSERVED_DOORS, SUMMARY_DOORS} from './inputs.js';
 import {buildTeamsLink, composeMessage, parseRecipient, recipientStatus, SETUP_STEPS, SETUP_HEADLINE, SETUP_COPY_HINT} from './feedback.js';
 import {GIT_ARGS, GIT_TIMEOUT_MS, FAILED_READ, parseWorktree, worktreeView, rowBranch} from './worktree.js';
 import {noteEnded, agentsView} from './agents.js';
-import {EMPTY_TOKENS, addUsage, contextFill} from './usage.js';
+import {EMPTY_TOKENS, addUsage, contextFill, shortModel} from './usage.js';
 import {statusSegments, segmentsAnsi, segmentsText, stripControls, styleRow} from './statusline.js';
 import {previewModel} from './preview.js';
 import {uiFrom} from './ui-state.js';
@@ -67,7 +67,7 @@ let endedAt = new Map();
 let agentsExpanded = false;
 // Page two's read-only session facts. Model and usage are read every five ticks, the permission mode every tick;
 // effort and the token totals are taken from turn.step.
-let session = {model:null, effort:null, rateLimits:null, skills:null, mcpTools:null, mode:null, context:null, cost:null, tokens:EMPTY_TOKENS};
+let session = {model:null, named:null, effort:null, rateLimits:null, skills:null, mcpTools:null, mode:null, context:null, cost:null, tokens:EMPTY_TOKENS};
 let sessionInFlight = false;
 let modeInFlight = false;
 // Memory only, like agentsExpanded: the permission setting help starts closed.
@@ -131,7 +131,7 @@ async function readClaudeTheme($) {
 function statusFacts() {
   return {
     waiting: state.waits.length ? collapsedLine(paneRows(state, now)).text : null,
-    model: session.model, effort: session.effort,
+    model: shortModel(session.model, session.named), effort: session.effort,
     branch: rowBranch(worktreeRead, cwdNow), cwd: cwdNow,
     percent: session.context?.percent ?? null, rateLimits: session.rateLimits, cost: session.cost,
   };
@@ -319,7 +319,8 @@ async function refreshSession($) {
       const skills = usage.context?.breakdown?.skills;
       // One entry per MCP tool, not per server, so the row counts tools.
       const mcpTools = usage.context?.breakdown?.mcpTools;
-      session = {...session, context: contextFill(usage.context), cost: usage.cost ?? null, rateLimits: usage.rateLimits, skills: skills ? {loaded: skills.includedSkills, total: skills.totalSkills} : null, mcpTools: Array.isArray(mcpTools) ? mcpTools.length : null};
+      const named = {id: usage.context?.breakdown?.model, label: usage.context?.breakdown?.modelLabel};
+      session = {...session, named, context: contextFill(usage.context), cost: usage.cost ?? null, rateLimits: usage.rateLimits, skills: skills ? {loaded: skills.includedSkills, total: skills.totalSkills} : null, mcpTools: Array.isArray(mcpTools) ? mcpTools.length : null};
     }
     catch { /* Keep the last usage reading. */ }
     await readClaudeTheme($);
