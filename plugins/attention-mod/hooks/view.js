@@ -54,7 +54,9 @@ export function actionDot(state) {
 
 /**
  * Observed state as sections; tones stay semantic so each layout picks its own colours. The worktree, subagent and
- * session sections appear only when the caller passes something for them.
+ * session sections appear only when the caller passes something for them. `frame` is the border's tone where it differs
+ * from the text's: page two shows the theme in its frames only, because labels in the accent are hard to read on the
+ * dock's grey.
  */
 export function paneRows(state, now, extras = {}) {
   const {worktree = null, agents = null, agentsExpanded = false, permissionExpanded = false, session = null} = extras;
@@ -68,7 +70,7 @@ export function paneRows(state, now, extras = {}) {
   if (summary && state.summaryRevision !== state.revision) notes.push({text:'有新活動，摘要待更新', tone:'muted'});
   if (state.summaryError) notes.push({text:'摘要更新失敗', tone:'danger'});
   const inputs = inputRows(state);
-  const worktreeSection = worktree ? [{id:'worktree', label:'工作樹', tone:'muted', meta:null, notes:[], rows:[{label:'工作目錄', text:worktree.path}, {label:'分支', text:worktree.branch}]}] : [];
+  const worktreeSection = worktree ? [{id:'worktree', label:'工作樹', tone:'muted', frame:'accent', meta:null, notes:[], rows:[{label:'工作目錄', text:worktree.path}, {label:'分支', text:worktree.branch}]}] : [];
   const agentsSection = agents ? [agentsSectionOf(agents, agentsExpanded)] : [];
   const sessionSections = session ? sessionSectionsOf(session, permissionExpanded) : [];
   return {title:`你到底在忙什麼？ v${VERSION}`, sections:[
@@ -100,23 +102,23 @@ function leftText(percentUsed) {
  * says 未知 or 尚無讀數.
  */
 function sessionSectionsOf({model, effort, rateLimits, skills, mcpTools, mode = null, context = null, cost = null, tokens = EMPTY_TOKENS}, permissionExpanded) {
-  const modelSection = {id:'model', label:'模型', tone:'muted', meta:null, notes:[], rows:[
+  const modelSection = {id:'model', label:'模型', tone:'muted', frame:'accent', meta:null, notes:[], rows:[
     {label:'模型', text:model ?? '未知'},
     {label:'努力程度', text:effort == null ? '未知' : String(effort)},
   ]};
   const windows = rateLimits?.length
     ? rateLimits.map(limit => ({label:`額度（${WINDOW_LABELS[limit.kind] ?? limit.kind}）`, text:leftText(limit.percentUsed)}))
     : [{label:'額度', text:'尚無讀數'}];
-  const usageSection = {id:'usage', label:'額度與載入', tone:'muted', meta:null, notes:[], rows:[
+  const usageSection = {id:'usage', label:'額度與載入', tone:'muted', frame:'accent', meta:null, notes:[], rows:[
     ...windows,
     {label:'已載入 skill', text:skills ? `${skills.loaded} / ${skills.total}` : '未知'},
     {label:'MCP 工具', text:mcpTools == null ? '未知' : `${mcpTools} 個`},
   ]};
-  const permissionSection = {id:'permission', label:'權限', tone:'muted', meta:null,
+  const permissionSection = {id:'permission', label:'權限', tone:'muted', frame:'accent', meta:null,
     rows:[{label:'權限模式', text:modeLabel(mode)}],
     notes:['Shift+Tab 切換', ...(permissionExpanded ? PERMISSION_HELP : [])].map(text => ({text, tone:'muted'})),
     toggle:{id:'permissionHelp', expanded:permissionExpanded, open:'設定方式', close:'收起設定方式'}};
-  const tokenSection = {id:'tokens', label:'用量', tone:'muted', meta:null,
+  const tokenSection = {id:'tokens', label:'用量', tone:'muted', frame:'accent', meta:null,
     rows:[
       {label:'Context', text:formatContext(context)},
       {label:'Token', text:`輸入 ${formatTokens(tokens.input)}、輸出 ${formatTokens(tokens.output)}、快取讀 ${formatTokens(tokens.cacheRead)}、快取寫 ${formatTokens(tokens.cacheWrite)}`},

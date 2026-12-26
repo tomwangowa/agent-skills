@@ -82,19 +82,23 @@ function plainRuns(segments, theme) {
   ]);
 }
 
-/** Fields as filled blocks. The hint gets no block: it is the least important field and the first a narrow terminal cuts. */
+/**
+ * Fields as filled blocks. The hint gets no block: it is the least important field and the first a narrow terminal cuts.
+ * The first block has no space on its left, so its text lines up with the person's own status line above it.
+ */
 function blockRuns(segments, theme) {
   const {blocks} = theme;
   return segments.flatMap((segment, index) => {
     const block = blocks.fields[segment.key];
     if (!block) return [{text:`${index ? ' ' : ''}${segment.text}`, dim:true}];
     const {background} = block;
+    const lead = index ? ' ' : '';
     const text = {color: block.toned ? blocks.tones[segment.tone] : block.color, background, ...(segment.bold && {bold:true})};
     return [
       ...(index ? [{text:separatorBefore(segment, theme), ...blocks.separator}] : []),
       ...(segment.note
-        ? [{text:` ${segment.text}`, ...text}, {text:`${noted(segment)} `, color:blocks.note, background}]
-        : [{text:` ${segment.text} `, ...text}]),
+        ? [{text:lead + segment.text, ...text}, {text:`${noted(segment)} `, color:blocks.note, background}]
+        : [{text:`${lead}${segment.text} `, ...text}]),
     ];
   });
 }

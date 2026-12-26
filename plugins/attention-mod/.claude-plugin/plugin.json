@@ -1,6 +1,6 @@
 {
   "name": "attention-mod",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "description": "A source-backed attention panel for the current Claude Code session.",
   "author": {
     "name": "Tom"
@@ -57,7 +57,7 @@
     "separator": {
       "type": "string",
       "title": "收起行的分隔符號",
-      "description": "收起行各欄位之間的符號。「跟著 theme」：「預設」用 |，其他 theme 用 ‹‹‹。「圖示」需要 Nerd Font 字型，請自行下載並設成終端機字型：https://www.nerdfonts.com/font-downloads",
+      "description": "收起行各欄位之間的符號。「跟著 theme」：「預設」用 |，其他 theme 用 ‹‹‹。「圖示」若變成方框或問號，請安裝 Nerd Font 字型並設成終端機字型：https://www.nerdfonts.com/font-downloads",
       "options": [
         "跟著 theme",
         "‹‹‹",

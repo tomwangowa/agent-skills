@@ -49,15 +49,22 @@ const warm = buildTheme('暖流','dark','跟著 theme');
 const warmLight = buildTheme('暖流','light','跟著 theme');
 const runWith = (runs, text) => runs.find(run => run.text.includes(text));
 
-test('the warm row pads each block, separates blocks and leaves the hint plain', () => {
+test('the warm row pads each block but the start of the first, separates blocks and leaves the hint plain', () => {
   const runs = styleRow(statusSegments(full,{hint:true}), warm);
-  expect(runs.map(r=>r.text).join('')).toBe(' 需要你：有問題等你回答  ‹‹‹  claude-opus-5-6 (high)  ‹‹‹  agent-skills  ‹‹‹  main  ‹‹‹  ctx 12%  /attention 打開面板');
+  expect(runs.map(r=>r.text).join('')).toBe('需要你：有問題等你回答  ‹‹‹  claude-opus-5-6 (high)  ‹‹‹  agent-skills  ‹‹‹  main  ‹‹‹  ctx 12%  /attention 打開面板');
   expect(runWith(runs,'需要你')).toMatchObject({color:'#000000',background:'#ffd400',bold:true});
   expect(runWith(runs,'main')).toMatchObject({color:'#000000',background:'#ffffff'});
   expect(runWith(runs,'(high)')).toMatchObject({color:'#595959',background:'#ffffff'});
   expect(runWith(runs,'agent-skills')).toMatchObject({color:'#ffffff',background:'#000000',bold:true});
   expect(runWith(runs,'‹‹‹')).toMatchObject({text:' ‹‹‹ ',color:'#000000',background:'#ff8c00',bold:true});
   expect(runs.at(-1)).toEqual({text:' /attention 打開面板',dim:true});
+});
+
+test('the first block starts at the left edge, whichever field it is', () => {
+  const start = facts => styleRow(statusSegments({...empty,...facts},{hint:true}), warm)[0];
+  expect(start({model:'Opus 5.6'})).toEqual({text:'Opus 5.6 ',color:'#000000',background:'#ffffff'});
+  expect(start({model:'Opus 5.6', effort:'high'}).text).toBe('Opus 5.6');
+  expect(start({cwd:'/a/proj', branch:'main'}).text).toBe('proj ');
 });
 
 test('context keeps its warning colours on the black block', () => {
@@ -117,10 +124,10 @@ test('quota and cost have colours in both themes', () => {
   const facts = {rateLimits:quotas(85,65)};
   expect(styled(facts).filter(r=>r.text.includes('left')).map(r=>r.color)).toEqual(['red','yellow']);
   expect(styled(facts, warm).filter(r=>r.text.includes('left'))).toEqual([
-    {text:' 5h left 15% ',color:'#ff6b6b',background:'#000000'},
+    {text:'5h left 15% ',color:'#ff6b6b',background:'#000000'},
     {text:' 7d left 35% ',color:'#ffd400',background:'#000000'},
   ]);
-  expect(styled({cost:{usd:5.849}}, warm)).toEqual([{text:' ~$5.85 ',color:'#000000',background:'#ffffff'}]);
+  expect(styled({cost:{usd:5.849}}, warm)).toEqual([{text:'~$5.85 ',color:'#000000',background:'#ffffff'}]);
 });
 
 const FOLDER='\uf07b', BRANCH='\uf418', GAUGE='\uf0e4', CLOCK='\uf017', CALENDAR='\uf073', CHIP='\uf2db', DOLLAR='\uf155';
@@ -146,7 +153,7 @@ test('the hint has no icon: the default theme keeps its line, the warm one its s
   const segments = statusSegments({...empty, model:'m'},{hint:true});
   const shown = name => styleRow(segments, icons(name)).map(r=>r.text).join('');
   expect(shown('預設')).toBe('m | /attention 打開面板');
-  expect(shown('暖流')).toBe(' m  /attention 打開面板');
+  expect(shown('暖流')).toBe('m  /attention 打開面板');
 });
 
 test('the status line and the plain text draw the same icons, dim in the default theme', () => {

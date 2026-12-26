@@ -802,6 +802,20 @@ test('a warm dark theme recolours the dock and keeps yellow for a pending wait',
   await call;
 });
 
+const PAGE_TWO=['工作目錄：','模型：','權限模式：','Context：','額度：'];
+for(const [name,options,accent] of [['the default theme',{},'cyan'],['a warm theme',WARM,'#ff8c00']]) test(`page two takes its frames, and nothing else, from ${name}`,{options},async($,on)=>{
+  host(on,{configRows:claudeTheme('dark-ansi')});
+  await begin($);
+  const dock=await onPageTwo(await $.ui.mount(paneTarget()));
+  expect(Object.values(await borders(dock))).toEqual(PAGE_TWO.map(()=>accent));
+  // Labels in the accent were hard to read on the dock's grey, so the text keeps the terminal's own colour.
+  const colours=async pane=>treeOf(await pane.drawn()).filter(n=>n.type==='Text').map(n=>n.props?.color).filter(Boolean);
+  for(const label of PAGE_TWO) expect((await textNode(dock,label)).props).toMatchObject({bold:true});
+  expect(await colours(dock)).toEqual([]);
+  await dock.unmount();
+  expect(await colours(await $.ui.mount(paneTarget('terminal','inline')))).toEqual([]);
+});
+
 test('a light Claude Code theme uses the light setting, which is still the default theme',{options:WARM},async($,on)=>{
   host(on,{configRows:claudeTheme('light')});
   await begin($);
@@ -892,7 +906,7 @@ for(const placement of ['dock','inline']) test(`the Theme page lists every theme
   await h.clock.advance(5000);
   const pane=await themePage($,placement);
   const shown=await renderedText(pane);
-  for(const text of ['深色使用中：預設（依 Claude Code 主題 dark-ansi）','預設','● 使用中','暖流','feat-x | main',' feat-x  ‹‹‹  main ']) expect(shown).toContain(text);
+  for(const text of ['深色使用中：預設（依 Claude Code 主題 dark-ansi）','預設','● 使用中','暖流','feat-x | main','\nfeat-x  ‹‹‹  main ']) expect(shown).toContain(text);
   expect(shown.trimEnd().split('\n').at(-1)).toBe('背景與分隔符號請到 /config 修改');
   expect((await nodesOf(pane,'Button')).filter(b=>b.props.key.startsWith('apply-')).map(b=>[b.props.key,b.props.label])).toEqual(['暖流','Catppuccin','Dracula','Tokyo Night','Everforest','Rosé Pine'].map(name=>[`apply-${name}`,'套用到深色']));
   const colourOf=async name=>(await nodesOf(pane,'Text')).find(text=>text.children.join('')===`${name} `).props.color;
@@ -905,7 +919,7 @@ for(const placement of ['dock','inline']) test(`choosing icons names the font th
   await h.clock.advance(5000);
   const pane=await themePage($,placement);
   const shown=await renderedText(pane);
-  expect(shown).toContain('圖示需要 Nerd Font 字型');
+  expect(shown).toContain('圖示若變成方框或問號，請安裝 Nerd Font 字型：');
   expect(shown).toContain('feat-x \uf418  main');
   expect((await nodesOf(pane,'Link')).map(link=>link.props.href)).toEqual(['https://www.nerdfonts.com/font-downloads']);
 });
