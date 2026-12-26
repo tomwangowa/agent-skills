@@ -13,7 +13,8 @@ export function previewModel({cwd, branch, percent}, settings, {background, reas
   const {label, field} = KINDS[background];
   const segments = statusSegments({cwd, branch, percent}, {hint:false});
   return {
-    heading:`目前背景：${label}（${reason}）`, applyLabel:`套用到${label}`, field,
+    // First on the page: applying a theme reloads the mod, and the page then starts at its top again.
+    heading:`${label}使用中：${settings[field]}（${reason}）`, applyLabel:`套用到${label}`, field,
     iconFont: buildTheme(settings[field], background, settings.separator).icons ? ICON_FONT : null,
     themes: THEME_NAMES.map(name => {
       const panel = buildTheme(name, variant, settings.separator);

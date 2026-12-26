@@ -15,7 +15,7 @@
 - 內容：完整絕對路徑（超過寬度時折行，不截斷）與分支。
 - 路徑來源是 `$.session.cwd()`，由每秒的計時器讀取（重繪是同步的，不能 await），會跟著 `cd` 更新。
 - 分支用一條唯讀指令讀出：`git --no-optional-locks rev-parse --path-format=absolute --git-dir --git-common-dir --abbrev-ref HEAD`。三行輸出分別是 git 目錄、共用的 git 目錄、分支名；前兩行不同，代表是連結的 worktree。`--path-format=absolute` 讓兩個目錄都是絕對路徑：在主 checkout 的子目錄，git 會把共用目錄印成相對的 `../.git`，直接比較會誤判成連結的 worktree。兩個目錄只要有一個不是絕對路徑，結果就是無法讀取，不猜。
-- 分支在 session 啟動、每個回合開始，以及 `/clear` 綁定新對話時讀一次，不每秒讀；0.7.0 起回合結束、0.9.3 起計時器發現換了目錄時也各讀一次。讀取進行中收到的觸發，會在這次讀取結束後補跑一次。讀取時記下當時的目錄；目錄不同時顯示「待下一回合更新」，不顯示舊分支；0.9.3 起只在新的讀取完成前短暫出現。因為不 await，結果可能在第一次模型步驟之後才到，面板會在下一次重繪時顯示。讀取結果若在 session 換掉後才到，丟掉，並為新 session 重讀一次。
+- 分支在 session 啟動、每個回合開始，以及 `/clear` 綁定新對話時讀一次，不每秒讀；0.7.0 起回合結束、0.9.3 起計時器發現換了目錄時也各讀一次。讀取進行中收到的觸發，會在這次讀取結束後補跑一次。讀取時記下當時的目錄；目錄不同時顯示「待下一回合更新」（0.9.4 起改為「讀取中」），不顯示舊分支；0.9.3 起只在新的讀取完成前短暫出現。因為不 await，結果可能在第一次模型步驟之後才到，面板會在下一次重繪時顯示。讀取結果若在 session 換掉後才到，丟掉，並為新 session 重讀一次。
 - 分離 HEAD 顯示「分離 HEAD」。不顯示未提交改動。
 - 位置：標題下、摘要上方，獨立成一小節（dock）。inline 版面（`rows: 18`）改為放在「需要你」之後，讓「需要你」維持在原來的位置（2026-10-26 Tom 確認）。
 
@@ -55,7 +55,7 @@
 
 ## 元件與資料流
 
-- `hooks/worktree.js`（純函式）：`parseWorktree(stdout, exitCode)`，回傳 `{ state, branch, detached }`；`worktreeView(read, cwd)` 決定面板要顯示的列（目錄不同時顯示「待下一回合更新」）。`state` 為 `linked`、`main`、`not-git`、`unreadable` 其中之一。
+- `hooks/worktree.js`（純函式）：`parseWorktree(stdout, exitCode)`，回傳 `{ state, branch, detached }`；`worktreeView(read, cwd)` 決定面板要顯示的列（目錄不同時顯示「待下一回合更新」，0.9.4 起改為「讀取中」）。`state` 為 `linked`、`main`、`not-git`、`unreadable` 其中之一。
 - `hooks/agents.js`（純函式）：`noteEnded(endedAt, list, now)` 記下每個已結束子代理第一次被看到的時間（`agent.list()` 沒有結束時間）；`summarizeAgents(list, now, endedAt)` 回傳 `{ runningCount, rows }`。`rows` 含所有執行中的列，加上依 `endedAt` 由新到舊排序、最多 5 筆的已結束列。`agentsView` 把讀取結果轉成面板的形狀：沒有讀取時隱藏，失敗時顯示無法讀取。
 - `hooks/register.js`（接線）：
   - `session.start`、`turn.start`（主迴圈）與 `/clear` 綁定新對話時發出 `$.process.run` 讀分支，**不 await**：`turn.start` 若等待，第一次模型步驟會被延遲整段讀取時間（H5 實測：等待 2 秒的程序時延遲 2032 毫秒）。結果寫進 state，並記下目錄與當時的 `epoch`、`sessionId`。

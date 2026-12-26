@@ -8,8 +8,14 @@ const textOf = theme => theme.runs.map(run => run.text).join('');
 
 test('the preview covers the background in use and says how it was picked', () => {
   const model = previewModel(facts, settingsFrom(), dark);
-  expect(model).toMatchObject({heading:'目前背景：深色（依 Claude Code 主題 dark-ansi）', applyLabel:'套用到深色', field:'darkTheme'});
-  expect(previewModel(facts, settingsFrom(), {background:'light', reason:'依設定'})).toMatchObject({heading:'目前背景：淺色（依設定）', applyLabel:'套用到淺色', field:'lightTheme'});
+  expect(model).toMatchObject({heading:'深色使用中：預設（依 Claude Code 主題 dark-ansi）', applyLabel:'套用到深色', field:'darkTheme'});
+  expect(previewModel(facts, settingsFrom(), {background:'light', reason:'依設定'})).toMatchObject({heading:'淺色使用中：預設（依設定）', applyLabel:'套用到淺色', field:'lightTheme'});
+});
+
+test('the heading names the theme in use for this background, not the one for the other', () => {
+  const settings = settingsFrom({darkTheme:'暖流', lightTheme:'Dracula'});
+  expect(previewModel(facts, settings, dark).heading).toBe('深色使用中：暖流（依 Claude Code 主題 dark-ansi）');
+  expect(previewModel(facts, settings, {background:'light', reason:'依設定'}).heading).toBe('淺色使用中：Dracula（依設定）');
 });
 
 test('only the theme set for this background is active', () => {

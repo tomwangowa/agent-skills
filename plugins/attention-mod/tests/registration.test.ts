@@ -23,3 +23,13 @@ test('no session.append matcher names a door that sec-default passes over', () =
   const [registration] = registrationsOf('session.append');
   for (const door of PASSED_OVER) expect(registration.rest[0].door.includes(door)).toBe(false);
 });
+
+// The kit has no `$.ui.close`, so the hook is called directly. That the host raises it for a native × is not covered here.
+test('closing the panel by hand is stored as closed, and the close goes on', async () => {
+  const [{rest: [matcher, hook]}] = registrationsOf('ui.close');
+  expect(matcher).toEqual({id: 'attention-mod'});
+  const stored = [];
+  const $ = {state: {set: async (ref, value) => { stored.push([ref.key, value]); }}};
+  expect(await hook($, {id: 'attention-mod', origin: 'person'}, async () => 'closed')).toBe('closed');
+  expect(stored).toEqual([['ui', {parked: false, closed: true, collapsed: false, page: 1}]]);
+});

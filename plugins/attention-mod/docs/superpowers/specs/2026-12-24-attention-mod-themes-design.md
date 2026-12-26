@@ -82,7 +82,7 @@
 
 分頁列變成 `即時`、`更多`、`Theme`，數字鍵 1 到 3 對應。`/attention 3` 開這一頁。獨立一頁就不需要展開按鈕，重載後只要還原頁碼就會回到預覽。頁面內容：
 
-- 第一行寫目前背景與依據，例如 `目前背景：深色（依 Claude Code 主題 dark-ansi）`。
+- 第一行寫目前背景與依據，例如 `目前背景：深色（依 Claude Code 主題 dark-ansi）`。0.9.4 起改為 `深色使用中：暖流（依 Claude Code 主題 dark-ansi）`。
 - 每個 theme 一段：名稱、`● 使用中` 或套用按鈕、一行收起行範例、`摘要` 與 `外部輸入` 的顏色。
 - 範例用當下的目錄、branch、context 與所選分隔符號。面板寬 48 格，所以不放 model。
 - 只畫目前背景適用的版本。
@@ -90,7 +90,7 @@
 
 套用按鈕寫 `套用到深色` 或 `套用到淺色`，用 `$.config.set` 改對應的設定。被拒絕或失敗時 theme 不變，在該段顯示原因。
 
-改設定會讓 Claude Code 重載 mod。為了讓使用者接著試，`parked`、`closed`、`collapsed`、`page` 存在 `$.state`，重載後還原：收起或關閉的面板不會自己打開。啟動順序固定是還原畫面狀態、讀 Claude Code 主題、再決定要不要打開面板；只要有存過的畫面，還原後就立刻讀一次 session 數值。套用前先存好 Quick Notes 尚未寫入的文字。token 累計、回饋草稿、其他展開狀態仍會重置，寫進 README。
+改設定會讓 Claude Code 重載 mod。為了讓使用者接著試，`parked`、`closed`、`collapsed`、`page` 存在 `$.state`，重載後還原：收起或關閉的面板不會自己打開。啟動順序固定是還原畫面狀態、讀 Claude Code 主題、再決定要不要打開面板（0.9.4 起兩個讀取同時開始，共用 2 秒期限，見 `2026-12-25-attention-mod-startup-wait-design.md`）；只要有存過的畫面，還原後就立刻讀一次 session 數值。套用前先存好 Quick Notes 尚未寫入的文字。token 累計、回饋草稿、其他展開狀態仍會重置，寫進 README。
 
 ## 額度與花費
 

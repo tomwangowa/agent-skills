@@ -73,7 +73,7 @@ test('worktreeView gives the full path with the branch, the detached label, or t
 });
 
 test('a directory change shows the waiting label and never the old branch', ()=>{
-  expect(worktreeView(linkedRead(),'/repo/worktrees/y')).toEqual({path:'/repo/worktrees/y',branch:'待下一回合更新'});
+  expect(worktreeView(linkedRead(),'/repo/worktrees/y')).toEqual({path:'/repo/worktrees/y',branch:'讀取中'});
 });
 
 test('a long path with CJK characters and spaces comes back whole', ()=>{

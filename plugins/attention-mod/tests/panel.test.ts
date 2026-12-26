@@ -69,7 +69,7 @@ test('a directory change shows the waiting label while the new read is open, nev
   here='/repo/worktrees/y';
   await h.clock.advance(1000);
   const shown=await renderedText(await onPageTwo(await $.ui.mount(paneTarget())));
-  expect(shown).toContain('待下一回合更新');
+  expect(shown).toContain('分支：讀取中');
   expect(shown).toContain('/repo/worktrees/y');
   expect(shown).not.toContain('feat/x');
 });
@@ -218,7 +218,7 @@ test('a turn that starts while a read is in flight reads again once it lands, so
   await h.clock.advance(1000);
   expect(reads).toBe(2);
   expect(await renderedText(pane)).toContain('feat/y');
-  expect(await renderedText(pane)).not.toContain('待下一回合更新');
+  expect(await renderedText(pane)).not.toContain('分支：讀取中');
 });
 
 test('a git read that never answers blocks no turn, and only one read is in flight',async($,on)=>{
@@ -842,6 +842,32 @@ test('a theme that cannot be read at start still opens the panel',{options:WARM}
   expect((await borders(await $.ui.mount(paneTarget())))['摘要']).toBe('#ff8c00');
 });
 
+test('a theme read that never answers does not stop page two from updating',async($,on)=>{
+  let read=()=>[], tokens=1000;
+  const h=host(on,{configRows:()=>read(),usage:()=>({startedAt:0,context:{percent:1,tokens,window:200000},rateLimits:[]})});
+  await begin($);
+  read=()=>deferred().promise;
+  await h.clock.advance(5000);
+  tokens=50000;
+  await h.clock.advance(5000);
+  expect(await renderedText(await onPageTwo(await $.ui.mount(paneTarget())))).toContain('50k / 200k');
+});
+
+test('only one theme read is open at a time, and its answer recolours without waiting for a tick',{options:WARM},async($,on)=>{
+  const held=deferred();
+  let reads=0, read=()=>[{key:'theme',value:'light'}];
+  const h=host(on,{configRows:()=>{ reads+=1; return read(); }});
+  await begin($);
+  const pane=await $.ui.mount(paneTarget());
+  read=()=>held.promise;
+  const before=reads;
+  await h.clock.advance(15000);
+  expect(reads).toBe(before+1);
+  held.resolve([{key:'theme',value:'dark'}]);
+  await h.clock.settle();
+  expect((await borders(pane))['摘要']).toBe('#ff8c00');
+});
+
 test('the three folded forms use the same separator',{options:WARM},async($,on)=>{
   const {h,pane}=await parkedPanel($,on);
   await h.clock.advance(2000);
@@ -866,7 +892,7 @@ for(const placement of ['dock','inline']) test(`the Theme page lists every theme
   await h.clock.advance(5000);
   const pane=await themePage($,placement);
   const shown=await renderedText(pane);
-  for(const text of ['目前背景：深色（依 Claude Code 主題 dark-ansi）','預設','● 使用中','暖流','feat-x | main',' feat-x  ‹‹‹  main ']) expect(shown).toContain(text);
+  for(const text of ['深色使用中：預設（依 Claude Code 主題 dark-ansi）','預設','● 使用中','暖流','feat-x | main',' feat-x  ‹‹‹  main ']) expect(shown).toContain(text);
   expect(shown.trimEnd().split('\n').at(-1)).toBe('背景與分隔符號請到 /config 修改');
   expect((await nodesOf(pane,'Button')).filter(b=>b.props.key.startsWith('apply-')).map(b=>[b.props.key,b.props.label])).toEqual(['暖流','Catppuccin','Dracula','Tokyo Night','Everforest','Rosé Pine'].map(name=>[`apply-${name}`,'套用到深色']));
   const colourOf=async name=>(await nodesOf(pane,'Text')).find(text=>text.children.join('')===`${name} `).props.color;
@@ -967,4 +993,82 @@ test('a note that cannot be saved stops the write, because the reload would drop
   await pane.press({key:'apply-暖流'});
   expect(h.record.configSets).toEqual([]);
   expect(await renderedText(pane)).toContain('Quick Notes 有文字還沒存好');
+});
+
+test('applying while a note is being written asks for another press, which then goes through',async($,on)=>{
+  const held=deferred();
+  const h=host(on,{cwd:()=>CWD,git:()=>linked('main'),storeWrite:()=>held.promise});
+  await begin($);
+  await h.clock.settle();
+  await $.command.run({command:'attention',args:'4',origin:{kind:'composer'}});
+  const pane=await $.ui.mount(paneTarget('terminal','inline'));
+  await pane.input({key:'attention-notes',text:'draft',kind:'change'});
+  // Leaving the page starts the write, which stays open; the presses are not awaited because they wait for it.
+  const turned=pane.press({key:'page-3'});
+  await h.clock.settle();
+  const early=pane.press({key:'apply-暖流'});
+  await h.clock.settle();
+  expect(h.record.configSets).toEqual([]);
+  expect(await renderedText(pane)).toContain('Quick Notes 正在存檔，請再按一次「套用」');
+  held.resolve();
+  await turned; await early;
+  await pane.press({key:'apply-暖流'});
+  expect(h.record.configSets).toEqual([{key:'attention-mod.darkTheme',value:'暖流'}]);
+});
+
+test('a refused write can be tried again',async($,on)=>{
+  const answers=[{deny:'鎖定'},{value:'暖流'}];
+  const h=host(on,{configSet:()=>answers.shift()});
+  await begin($);
+  const pane=await themePage($);
+  await pane.press({key:'apply-暖流'});
+  expect(await renderedText(pane)).toContain('鎖定');
+  await pane.press({key:'apply-暖流'});
+  expect(h.record.configSets.length).toBe(2);
+  expect(await renderedText(pane)).not.toContain('鎖定');
+});
+
+test('the view is stored before the setting is written',async($,on)=>{
+  let atWrite;
+  const h=host(on,{configSet:()=>{ atWrite=h.record.ui; return {value:'暖流'}; }});
+  await begin($);
+  const pane=await themePage($);
+  // Turning to the page stored the view too, so that copy is taken away first.
+  h.record.ui=undefined;
+  await pane.press({key:'apply-暖流'});
+  expect(atWrite).toMatchObject({page:3});
+});
+
+test('an unsaved note is stored before the setting is written',async($,on)=>{
+  let atWrite, fails=true;
+  const h=host(on,{cwd:()=>CWD,git:()=>linked('main'),storeWrite:()=>{ if(fails) throw new Error('store write failed'); },configSet:()=>{ atWrite=[...h.record.sets]; return {value:'暖流'}; }});
+  await begin($);
+  await h.clock.settle();
+  await $.command.run({command:'attention',args:'4',origin:{kind:'composer'}});
+  const pane=await $.ui.mount(paneTarget('terminal','inline'));
+  await pane.input({key:'attention-notes',text:'draft',kind:'change'});
+  // Leaving the page tries to save as well; that try fails, so only the apply button can have stored the text.
+  await pane.press({key:'page-3'});
+  expect(h.record.sets).toEqual([]);
+  fails=false;
+  await pane.press({key:'apply-暖流'});
+  expect(atWrite).toEqual([{key:'notes:/repo/.git',value:'draft'}]);
+});
+
+test('the panel waits for the theme before it opens',async($,on)=>{
+  const held=deferred();
+  const h=host(on,{configRows:()=>held.promise});
+  const started=begin($);
+  await h.clock.settle();
+  expect(h.record.opens.length).toBe(0);
+  held.resolve([]);
+  await started;
+  expect(h.record.opens.length).toBe(1);
+});
+
+for(const [placement,accent] of [['dock','#ff8c00'],['inline','#b24a00']]) test(`the Theme page draws names in the shades of the place it is in (${placement})`,{options:{background:'淺色',lightTheme:'暖流'}},async($,on)=>{
+  host(on,{configRows:claudeTheme('dark-ansi')});
+  await begin($);
+  const pane=await themePage($,placement);
+  expect((await nodesOf(pane,'Text')).find(text=>text.children.join('')==='暖流 ').props.color).toBe(accent);
 });
