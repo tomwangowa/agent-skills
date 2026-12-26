@@ -25,8 +25,8 @@ test('only the theme set for this background is active', () => {
 });
 
 test('each sample is the directory, branch and context in that theme, with the chosen separator', () => {
-  expect(previewModel(facts, settingsFrom(), dark).themes.slice(0,2).map(textOf)).toEqual(['agent-skills | main | ctx 12%', ' agent-skills  ‹‹‹  main  ‹‹‹  ctx 12% ']);
-  expect(previewModel(facts, settingsFrom({separator:'/'}), dark).themes.slice(0,2).map(textOf)).toEqual(['agent-skills / main / ctx 12%', ' agent-skills  /  main  /  ctx 12% ']);
+  expect(previewModel(facts, settingsFrom(), dark).themes.slice(0,2).map(textOf)).toEqual(['agent-skills | main | ctx 12%', 'agent-skills  ‹‹‹  main  ‹‹‹  ctx 12% ']);
+  expect(previewModel(facts, settingsFrom({separator:'/'}), dark).themes.slice(0,2).map(textOf)).toEqual(['agent-skills / main / ctx 12%', 'agent-skills  /  main  /  ctx 12% ']);
 });
 
 test('the name is in the panel accent, in the shades of the place the preview is drawn in', () => {

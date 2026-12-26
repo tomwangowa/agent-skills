@@ -900,7 +900,7 @@ function drawTabs({Box, Button}, current, choose) {
  */
 function drawDock($, view, {Box, Text, Button}, theme, head, titled = true) {
   // A lone dock pane gets no tab strip, so the frame shows no title; the body carries it instead.
-  return [...head, ...view.sections.map(section => Box({flexDirection:'column', borderStyle:'round', borderColor:toneColor(theme, section.tone), paddingX:1, children:[
+  return [...head, ...view.sections.map(section => Box({flexDirection:'column', borderStyle:'round', borderColor:toneColor(theme, section.frame ?? section.tone), paddingX:1, children:[
     ...(titled || section.meta ? [Box({flexDirection:'row', justifyContent:'space-between', children:[
       // No brackets: the host's Button draws "[ label ]", so only things you can press may wear them.
       ...(titled ? [Text({bold:true, color:toneColor(theme, section.tone), wrap:'truncate', children:section.label})] : []),

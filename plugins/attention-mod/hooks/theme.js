@@ -14,9 +14,9 @@ const DEFAULT_NAME = '預設';
 const FOLLOW_THEME = '跟著 theme';
 const ICONS = '圖示';
 
-// The mod cannot see which font the terminal uses, so icons are only drawn when chosen, and the note says what they need.
+// The mod cannot see which font the terminal uses, so icons are only drawn when chosen, and the note says what to do when they fail to show.
 export const ICON_FONT = {
-  note: '圖示需要 Nerd Font 字型，請自行下載：',
+  note: '圖示若變成方框或問號，請安裝 Nerd Font 字型：',
   label: 'nerdfonts.com/font-downloads',
   url: 'https://www.nerdfonts.com/font-downloads',
 };
