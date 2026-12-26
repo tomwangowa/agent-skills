@@ -48,7 +48,7 @@
 | 欄位 | 內容 | 來源 |
 |---|---|---|
 | 工作目錄 | 完整路徑 | `$.session.cwd()` |
-| branch | 主目錄與連結 worktree 都顯示；非 git 寫 `不是 git 資料夾`；沒有 commit 寫 `尚無 commit`。沿用現有的 `分離 HEAD`、`無法讀取`、`待下一回合更新` | 現有唯讀 git 指令 |
+| branch | 主目錄與連結 worktree 都顯示；非 git 寫 `不是 git 資料夾`；沒有 commit 寫 `尚無 commit`。沿用現有的 `分離 HEAD`、`無法讀取`、`待下一回合更新`（0.9.4 起改為 `讀取中`） | 現有唯讀 git 指令 |
 | permissions mode | 模式名稱（`default` 顯示為 `default（Manual）`），加一行 `Shift+Tab 切換` | `$.state.get({plugin:'engine', key:'mode'})`，每 tick 讀一次 |
 | context | `12%（24k / 200k）` | `session.usage().context` 的 `tokens`，除以 `breakdown.rawMaxTokens`（0.9.1 起；原本用 `percent`、`window`，跟狀態列對不上） |
 | token | 輸入、輸出、快取讀、快取寫的累計 | `turn.step` 結果的 `usage` |

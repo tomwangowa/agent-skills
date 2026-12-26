@@ -247,3 +247,305 @@ test('the view is stored again after /clear, which empties what the session kept
   await h.clock.advance(1000);
   expect(h.record.ui).toMatchObject({parked:true,page:1});
 });
+
+const deferred=()=>{ let resolve,reject; const promise=new Promise((a,b)=>{ resolve=a; reject=b; }); return {promise,resolve,reject}; };
+const never=()=>new Promise(()=>{});
+/** Starts a session whose reads are still open. The start is wrapped: an async function returning the bare promise would wait for it. */
+const beginHeld=async($,h,e={})=>{ const started=$.session.start({cwd:'/fixture',surface:'terminal',isInteractive:true,...e}); await h.clock.settle(); return {promise:started}; };
+/** Goes past the startup wait with the view read still open. */
+const beginLate=async($,h,e={})=>{ const {promise}=await beginHeld($,h,e); await h.clock.advance(2000); await promise; };
+
+test('a theme read that never answers opens the panel after two seconds',async($,on)=>{
+  const h=host(on,{configRows:never});
+  const {promise}=await beginHeld($,h);
+  await h.clock.advance(1999);
+  expect(h.record.opens.length).toBe(0);
+  await h.clock.advance(1);
+  await promise;
+  expect(h.record.opens.length).toBe(1);
+});
+
+test('a view read that never answers ends the start without opening the panel',async($,on)=>{
+  const h=host(on,{ui:never});
+  await beginLate($,h);
+  expect(h.record.opens).toEqual([]);
+});
+
+test('two hung reads share one two-second wait',async($,on)=>{
+  const h=host(on,{ui:never,configRows:never});
+  await beginLate($,h);
+  expect(h.record.opens).toEqual([]);
+});
+
+test('a late view that was open opens the panel on its page',async($,on)=>{
+  const held=deferred();
+  const h=host(on,{ui:()=>held.promise});
+  await beginLate($,h);
+  held.resolve(view({page:2}));
+  await h.clock.settle();
+  expect(h.record.opens.length).toBe(1);
+  expect(await renderedText(await $.ui.mount(paneTarget()))).toContain('● 更多');
+});
+
+test('a late view that was folded stays folded and waits for the status line',async($,on)=>{
+  const held=deferred();
+  const h=host(on,{ui:()=>held.promise});
+  await beginLate($,h);
+  await h.clock.advance(3000);
+  held.resolve(view({parked:true}));
+  await h.clock.settle();
+  await h.clock.advance(1000);
+  expect(h.record.opens).toEqual([]);
+  // Only the clear of what an earlier load may have pinned: the plain-text row still gives the status line its two ticks.
+  expect(h.record.statuses).toEqual([undefined]);
+  await $.ui.mount(statusLine);
+  expect(h.record.statusLines.at(-1)).toContain('claude-haiku-5-5');
+});
+
+test('a late view that was closed stays closed',async($,on)=>{
+  const held=deferred();
+  const h=host(on,{ui:()=>held.promise});
+  await beginLate($,h);
+  held.resolve(view({closed:true}));
+  await h.clock.settle();
+  expect(h.record.opens).toEqual([]);
+});
+
+test('a late answer that nothing was stored opens the panel',async($,on)=>{
+  const held=deferred();
+  const h=host(on,{ui:()=>held.promise});
+  await beginLate($,h);
+  held.resolve(undefined);
+  await h.clock.settle();
+  expect(h.record.opens.length).toBe(1);
+});
+
+test('a view read that fails late leaves the panel closed and the stored view alone',async($,on)=>{
+  const held=deferred();
+  const stored=()=>held.promise;
+  const h=host(on,{ui:stored});
+  await beginLate($,h);
+  held.reject(new Error('state read failed'));
+  await h.clock.settle();
+  expect(h.record.opens).toEqual([]);
+  expect(h.record.ui).toBe(stored);
+});
+
+test('a late view does not open a panel without a person',async($,on)=>{
+  const held=deferred();
+  const h=host(on,{ui:()=>held.promise});
+  await beginLate($,h,{surface:null,isInteractive:false});
+  held.resolve(view({}));
+  await h.clock.settle();
+  expect(h.record.opens).toEqual([]);
+});
+
+test('a late view after the session ended opens nothing',async($,on)=>{
+  const held=deferred();
+  const h=host(on,{ui:()=>held.promise});
+  await beginLate($,h);
+  await $.session.end({reason:'other',sessionId:'session-one'});
+  held.resolve(view({}));
+  await h.clock.settle();
+  expect(h.record.opens).toEqual([]);
+});
+
+/** Starts with the view answered at once and the theme still open, and stops half a second in. */
+const beginThemeHeld=async($,on,options)=>{
+  const theme=deferred();
+  const h=host(on,{...options,configRows:()=>theme.promise});
+  const {promise}=await beginHeld($,h);
+  await h.clock.advance(500);
+  return {h,theme,promise};
+};
+
+test('/attention while only the theme is awaited stays on the stored page and opens the panel once',async($,on)=>{
+  const {h,promise}=await beginThemeHeld($,on,{ui:view({page:3})});
+  await $.command.run({command:'attention',args:'',origin:{kind:'composer'}});
+  await h.clock.advance(1500);
+  await promise;
+  expect(h.record.opens.length).toBe(1);
+  expect(h.record.ui).toMatchObject({closed:false,page:3});
+});
+
+test('a stored fold is on screen while only the theme is awaited',async($,on)=>{
+  await beginThemeHeld($,on,{ui:view({collapsed:true})});
+  expect(await renderedText(await $.ui.mount(paneTarget('terminal','inline')))).toContain('展開面板');
+});
+
+test('/attention on a folded panel while only the theme is awaited clears the pinned row and opens once',async($,on)=>{
+  const {h,theme,promise}=await beginThemeHeld($,on,{ui:view({parked:true})});
+  const cleared=h.record.statuses.length;
+  expect(h.record.statuses).toEqual([undefined]);
+  await $.command.run({command:'attention',args:'',origin:{kind:'composer'}});
+  expect(h.record.statuses.slice(cleared)).toEqual([undefined]);
+  theme.resolve([]);
+  await promise;
+  expect(h.record.opens.length).toBe(1);
+  expect(h.record.ui).toMatchObject({parked:false,closed:false});
+});
+
+test('/clear while only the theme is awaited keeps a new panel open',async($,on)=>{
+  const {h,theme,promise}=await beginThemeHeld($,on,{});
+  await $.session.end({reason:'clear',sessionId:'session-one',resume:{}});
+  h.setSession('session-two');
+  await h.clock.advance(1000);
+  expect(h.record.ui).toMatchObject({closed:false});
+  theme.resolve([]);
+  await promise;
+  expect(h.record.opens.length).toBe(1);
+});
+
+test('the theme read does not wait for the view read',async($,on)=>{
+  let reads=0;
+  const h=host(on,{ui:never,configRows:()=>{ reads+=1; return []; }});
+  await beginHeld($,h);
+  expect(reads).toBe(1);
+});
+
+test('/attention without a page wins over a late stored view',async($,on)=>{
+  const held=deferred();
+  const h=host(on,{ui:()=>held.promise});
+  await beginLate($,h);
+  await $.command.run({command:'attention',args:'',origin:{kind:'composer'}});
+  held.resolve(view({closed:true,page:3}));
+  await h.clock.settle();
+  expect(h.record.opens.length).toBe(1);
+  expect(h.record.ui).toMatchObject({closed:false,page:1});
+});
+
+test('/attention clears a row an earlier load pinned, even when the stored view never arrives',async($,on)=>{
+  const h=host(on,{ui:never});
+  await beginLate($,h);
+  await $.command.run({command:'attention',args:'',origin:{kind:'composer'}});
+  expect(h.record.statuses).toEqual([undefined]);
+});
+
+test('/clear before the start has read anything stores the view as closed',async($,on)=>{
+  const registering=deferred();
+  const h=host(on,{register:()=>registering.promise,ui:view({closed:true})});
+  await beginHeld($,h);
+  await $.session.end({reason:'clear',sessionId:'session-one',resume:{}});
+  h.record.ui=undefined;
+  h.setSession('session-two');
+  await prompt($,'next');
+  expect(h.record.ui).toMatchObject({closed:true});
+  registering.resolve(undefined);
+});
+
+test('/clear before the start has read anything, bound only after the read, still stores the view as closed',async($,on)=>{
+  const registering=deferred();
+  const h=host(on,{register:()=>registering.promise,ui:view({closed:true})});
+  const {promise}=await beginHeld($,h);
+  await $.session.end({reason:'clear',sessionId:'session-one',resume:{}});
+  h.record.ui=undefined;
+  registering.resolve(undefined);
+  await promise;
+  h.setSession('session-two');
+  await h.clock.advance(1000);
+  expect(h.record.ui).toMatchObject({closed:true});
+  expect(h.record.opens).toEqual([]);
+});
+
+/** /clear within the startup wait, with the new session bound while the view read is still open. */
+const clearInTime=async($,on)=>{
+  const held=deferred();
+  const h=host(on,{ui:()=>held.promise});
+  const {promise}=await beginHeld($,h);
+  await $.session.end({reason:'clear',sessionId:'session-one',resume:{}});
+  h.record.ui=undefined;
+  h.setSession('session-two');
+  await h.clock.advance(1000);
+  expect(h.record.ui).toMatchObject({closed:true});
+  return {h,held,promise};
+};
+
+test('a view read in time after /clear replaces the stand-in stored for the new session',async($,on)=>{
+  const {h,held,promise}=await clearInTime($,on);
+  held.resolve(view({page:2}));
+  await promise;
+  await h.clock.settle();
+  expect(h.record.ui).toMatchObject({closed:false,page:2});
+  expect(h.record.opens.length).toBe(1);
+});
+
+test('a view read that fails in time after /clear keeps the panel closed',async($,on)=>{
+  const {h,held,promise}=await clearInTime($,on);
+  held.reject(new Error('state read failed'));
+  await promise;
+  await h.clock.settle();
+  expect(h.record.opens).toEqual([]);
+  expect(h.record.ui).toMatchObject({closed:true});
+});
+
+test('/attention during the startup wait opens the panel once and wins over the stored view',async($,on)=>{
+  const held=deferred();
+  const h=host(on,{ui:()=>held.promise});
+  const {promise}=await beginHeld($,h);
+  await h.clock.advance(500);
+  await $.command.run({command:'attention',args:'2',origin:{kind:'composer'}});
+  await h.clock.advance(1500);
+  await promise;
+  expect(h.record.opens.length).toBe(1);
+  held.resolve(view({closed:true,page:3}));
+  await h.clock.settle();
+  expect(h.record.opens.length).toBe(1);
+  expect(h.record.ui).toMatchObject({closed:false,page:2});
+  expect(await renderedText(await $.ui.mount(paneTarget()))).toContain('● 更多');
+});
+
+test('a page turned after the wait is not put back by a late view',async($,on)=>{
+  const held=deferred();
+  const h=host(on,{ui:()=>held.promise});
+  await beginLate($,h);
+  const pane=await $.ui.mount(paneTarget('terminal','inline'));
+  await pane.press({key:'page-2'});
+  held.resolve(view({page:3}));
+  await h.clock.settle();
+  expect(await renderedText(pane)).toContain('● 更多');
+  expect(h.record.ui).toMatchObject({closed:false,page:2});
+  expect(h.record.opens).toEqual([]);
+});
+
+for(const placement of ['dock','inline']) test(`folding before the view is known is kept (${placement})`,async($,on)=>{
+  const held=deferred();
+  const h=host(on,{ui:()=>held.promise});
+  await beginLate($,h);
+  await (await $.ui.mount(paneTarget('terminal',placement))).press({key:'toggle-collapse'});
+  const folded=placement==='dock' ? {parked:true,collapsed:false,closed:false} : {parked:false,collapsed:true,closed:false};
+  expect(h.record.ui).toMatchObject(folded);
+  held.resolve(view({page:3}));
+  await h.clock.settle();
+  expect(h.record.ui).toMatchObject({...folded,page:1});
+  expect(h.record.opens).toEqual([]);
+});
+
+/** /clear while the view read is still open. The host empties what the session kept. */
+const clearHeld=async($,h)=>{
+  await beginLate($,h);
+  await $.session.end({reason:'clear',sessionId:'session-one',resume:{}});
+  h.record.ui=undefined;
+  h.setSession('session-two');
+  await h.clock.advance(1000);
+};
+
+test('/clear before the view is known stores it as closed, and the late view replaces that',async($,on)=>{
+  const held=deferred();
+  const h=host(on,{ui:()=>held.promise});
+  await clearHeld($,h);
+  expect(h.record.ui).toMatchObject({closed:true});
+  held.resolve(view({parked:true}));
+  await h.clock.settle();
+  expect(h.record.ui).toMatchObject({parked:true,closed:false});
+  expect(h.record.opens).toEqual([]);
+});
+
+test('/clear before the view is known, then nothing stored, keeps the panel closed',async($,on)=>{
+  const held=deferred();
+  const h=host(on,{ui:()=>held.promise});
+  await clearHeld($,h);
+  held.resolve(undefined);
+  await h.clock.settle();
+  expect(h.record.opens).toEqual([]);
+  expect(h.record.ui).toMatchObject({closed:true});
+});

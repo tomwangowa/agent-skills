@@ -1,6 +1,6 @@
 {
   "name": "attention-mod",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "A source-backed attention panel for the current Claude Code session.",
   "author": {
     "name": "Tom"

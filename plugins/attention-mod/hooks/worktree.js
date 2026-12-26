@@ -44,7 +44,7 @@ const branchName = read => read.detached ? '分離 HEAD' : read.branch;
  */
 export function worktreeView(read, currentCwd) {
   if (!read || !currentCwd) return null;
-  if (read.cwd !== currentCwd) return {path: currentCwd, branch: '待下一回合更新'};
+  if (read.cwd !== currentCwd) return {path: currentCwd, branch: '讀取中'};
   return {path: currentCwd, branch: NO_BRANCH[read.state] ?? branchName(read)};
 }
 

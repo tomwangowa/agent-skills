@@ -61,8 +61,8 @@ test('slow background model does not block tools, or overwrite current action wi
   expect(h.record.opens[0].focus).toBe(undefined);
   expect(h.record.opens[0].rows).toBe(18);
 });
-// The test host has no `$.ui.close`, so a native × cannot be raised here; the `closed` flag set by
-// the ui.close hook is covered by code review only. The old bottom button was the one way in.
+// The test host has no `$.ui.close`, so a native × cannot be raised here. registration.test.ts and
+// native-close.test.ts call the hook directly; that a real × reaches it was checked in an emulated terminal (docs/prototype-results.md, 0.9.4). The old bottom button was the one way in.
 test('attention command opens without a main prompt',async($,on)=>{
   const h=host(on);
   await begin($);
@@ -89,7 +89,7 @@ test('inline pane keeps the 0.2.0 rows, draws no borders, and colours the labels
   const pane=await $.ui.mount(paneTarget('terminal','inline'));
   const [titleRow,tabs,rule,...rest]=(await pane.drawn()).children;
   expect(tabs.children.map(b=>b.props.hotkey)).toEqual(['1','2','3']);
-  expect(titleRow.children[0]).toMatchObject({type:'Text',props:{bold:true},children:['你到底在忙什麼？ v0.9.3']});
+  expect(titleRow.children[0]).toMatchObject({type:'Text',props:{bold:true},children:['你到底在忙什麼？ v0.9.4']});
   expect(titleRow.children[1]).toMatchObject({type:'Text',children:[' ']});
   expect(titleRow.children[2]).toMatchObject({type:'Button',props:{key:'toggle-collapse',label:'收起面板'}});
   expect(rule.children).toEqual(['─'.repeat(40)]);
@@ -125,7 +125,7 @@ test('dock pane draws a bold title above three round sections coloured by meanin
   expect(text).toContain('以下幾類 attention-mod 不接收，所以不會顯示：hook-context');
   // A lone dock pane has no tab strip, so the pane frame shows no title; the body must carry it.
   const [titleRow]=(await pane.drawn()).children;
-  expect(titleRow.children[0]).toMatchObject({type:'Text',props:{bold:true},children:['你到底在忙什麼？ v0.9.3']});
+  expect(titleRow.children[0]).toMatchObject({type:'Text',props:{bold:true},children:['你到底在忙什麼？ v0.9.4']});
   expect(titleRow.children[1]).toMatchObject({type:'Text',children:[' ']});
   expect(titleRow.children[2]).toMatchObject({type:'Button',props:{key:'toggle-collapse',label:'收起面板'}});
 });
@@ -340,7 +340,7 @@ test('the inline toggle folds the pane to a title and one status line, and expan
   expect(await renderedText(pane)).toContain('目標：');
   await pane.press({key:'toggle-collapse'});
   const collapsed=await renderedText(pane);
-  expect(collapsed).toContain('你到底在忙什麼？ v0.9.3');
+  expect(collapsed).toContain('你到底在忙什麼？ v0.9.4');
   expect(collapsed).toContain('展開面板');
   for(const hidden of ['目標：','外部輸入','需要你：','動作：','/attention']) expect(collapsed).not.toContain(hidden);
   expect(findNode(await pane.drawn(),n=>n.props?.key==='open-feedback')).toBeUndefined();

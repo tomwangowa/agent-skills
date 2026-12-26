@@ -12,8 +12,11 @@ import {noteEnded, agentsView} from './agents.js';
 import {EMPTY_TOKENS, addUsage, contextFill, shortModel} from './usage.js';
 import {statusSegments, segmentsAnsi, segmentsText, stripControls, styleRow} from './statusline.js';
 import {previewModel} from './preview.js';
-import {uiFrom} from './ui-state.js';
+import {startupView} from './ui-state.js';
 import {createNotes, keyFor, beginRead, loaded, loadFailed, edit, nextSave, saveStarted, saveSettled, switchKey, NOTE_LIMIT} from './notes.js';
+
+// How long the start waits for the stored view and Claude Code's theme together. A `$` call has no limit of its own.
+const STARTUP_WAIT_MS = 2000;
 
 let state = createState(UNKNOWN_SESSION);
 const schedule = createSchedule();
@@ -27,6 +30,9 @@ let collapsed = false;
 let page = 1;
 // Dock only: the dock cannot shrink, so folding it closes the pane and draws a one-line row in the status line instead.
 let parked = false;
+// Where those four values come from: null while they are only the initial ones, 'stored' once the start has read them,
+// 'person' once someone changed them, after which the start neither replaces them nor opens the panel.
+let viewFrom = null;
 // Tick counts that decide between the coloured row and the plain-text stand-in; see syncParkedStatus.
 let parkedTick = 0;
 let rowDrawnTick = -Infinity;
@@ -46,6 +52,8 @@ let recipientNotice = 'unset';
 // The appearance settings, and Claude Code's own theme as last read: null until a read succeeds, which counts as dark.
 let settings = settingsFrom();
 let claudeTheme = null;
+// The theme read under way, shared by everyone who asks meanwhile.
+let themeRead = null;
 // The Theme page's write: one at a time, and why the last one failed, shown under that theme.
 let applying = false;
 let applyError = null;
@@ -95,22 +103,70 @@ function redraw($) {
   if (parked) syncParkedStatus($);
 }
 
-/** Stores the view, because changing a setting reloads the mod. A failed write only costs the view on the next reload. */
+/**
+ * Stores the view, because changing a setting reloads the mod. A failed write only costs the view on the next reload.
+ * A view still unknown is stored as closed: after /clear this may be all the next reload finds, and storing the initial
+ * view would open a panel the person had closed.
+ */
 async function saveUi($) {
-  try { await $.state.set({plugin:'attention-mod', key:'ui'}, {parked, closed, collapsed, page}); } catch { /* The view on screen is unaffected. */ }
+  try { await $.state.set({plugin:'attention-mod', key:'ui'}, {parked, closed: closed || viewFrom === null, collapsed, page}); } catch { /* The view on screen is unaffected. */ }
 }
 
-/** Puts back the view an earlier load stored. A new session has none and keeps the initial one. */
-async function restoreUi($) {
+/** Stores a view the person just chose. From here on a stored view that arrives late is out of date. */
+function viewChanged($) {
+  viewFrom = 'person';
+  void saveUi($);
+}
+
+/** What an earlier load stored of the view. Never rejects: a failure is an answer too, and startupView weighs it. */
+async function readUi($) {
   try {
-    const stored = (await $.state.get({plugin:'attention-mod', key:'ui'})).value;
-    if (stored === undefined) return;
-    ({parked, closed, collapsed, page} = uiFrom(stored));
-  } catch { return; }
-  // The person was looking at these values a moment ago, so they do not wait for the fifth tick.
-  void refreshSession($);
-  // An earlier load may have pinned the plain-text row, and only this one is left to clear it.
-  if (parked) try { $.ui.status(undefined); } catch { /* The next pin replaces it. */ }
+    const {value} = await $.state.get({plugin:'attention-mod', key:'ui'});
+    return value === undefined ? {kind:'none'} : {kind:'stored', value};
+  } catch { return {kind:'failed'}; }
+}
+
+/** Resolves once `work` has, or after `ms` when it takes longer. `work` must not reject. */
+function settledWithin($, work, ms) {
+  return new Promise(resolve => {
+    const deadline = $.clock.after(ms, resolve);
+    void work.then(() => { deadline.cancel(); resolve(); });
+  });
+}
+
+/**
+ * Takes over the stored view the moment it is read, on time or late, so nothing the person does meanwhile starts from
+ * the initial values. Opening the panel is left to openAtStart, which may still have to wait for the theme.
+ */
+function landView($, read, {late, startedIn}) {
+  // The person got there first, so the stored view is out of date.
+  if (viewFrom !== null) return;
+  const rebound = state.sessionId !== startedIn;
+  ({parked, closed, collapsed, page} = startupView(read, {late, rebound}));
+  viewFrom = 'stored';
+  if (read.kind === 'stored') {
+    // The person was looking at these values a moment ago, so they do not wait for the fifth tick.
+    void refreshSession($);
+    // The session bound meanwhile has only a stand-in for this view.
+    if (late || rebound) void saveUi($);
+  }
+  if (parked) {
+    // The status line gets its two ticks from now, not from a start that is long past.
+    parkedTick = ticks;
+    rowDrawnTick = -Infinity;
+    // An earlier load may have pinned the plain-text row, and only this one is left to clear it.
+    try { $.ui.status(undefined); } catch { /* The next pin replaces it. */ }
+  }
+  redraw($);
+}
+
+/** Opens the panel if the view just read had it open. A view the person has changed since is already as they want it. */
+async function openAtStart($, isInteractive) {
+  if (viewFrom === 'stored' && !closed && !parked && state.enabled && isInteractive) await openPanel($);
+}
+
+function openPanel($) {
+  return $.ui.open({id:'attention-mod', title:`你到底在忙什麼 v${VERSION}`, rows:18, columns:48});
 }
 
 /** The theme for one placement: the dock follows Claude Code's own background, everything else the terminal's. */
@@ -119,11 +175,20 @@ function themeFor(placement) {
   return activeTheme(settings, background, placement === 'dock' ? dock : background);
 }
 
-/** Claude Code's theme, read from its /config row. A failed read keeps the last one. */
-async function readClaudeTheme($) {
+/**
+ * Claude Code's theme, read from its /config row. A failed read keeps the last one. Callers share the read under way
+ * instead of skipping it, so whoever waits for the theme really has it; a read that hangs holds back no other value.
+ */
+function readClaudeTheme($) {
+  if (!themeRead) themeRead = loadClaudeTheme($).finally(() => { themeRead = null; });
+  return themeRead;
+}
+
+async function loadClaudeTheme($) {
   try {
     const rows = await $.config.list();
     claudeTheme = rows.find(row => row.key === 'theme')?.value ?? null;
+    redraw($);
   } catch { /* Keep the last theme. */ }
 }
 
@@ -171,7 +236,7 @@ async function park($) {
   clearedInDrawAt = null;
   parkedTick = ticks;
   rowDrawnTick = -Infinity;
-  void saveUi($);
+  viewChanged($);
   void refreshSession($);
   redraw($);
   try { await $.ui.close({id:'attention-mod'}); } catch { /* A refused close leaves the pane open beside the status. */ }
@@ -323,7 +388,8 @@ async function refreshSession($) {
       session = {...session, named, context: contextFill(usage.context), cost: usage.cost ?? null, rateLimits: usage.rateLimits, skills: skills ? {loaded: skills.includedSkills, total: skills.totalSkills} : null, mcpTools: Array.isArray(mcpTools) ? mcpTools.length : null};
     }
     catch { /* Keep the last usage reading. */ }
-    await readClaudeTheme($);
+    // Not awaited: page two must go on updating while the theme read hangs.
+    void readClaudeTheme($);
   } finally { sessionInFlight = false; }
 }
 
@@ -408,7 +474,7 @@ async function writeNote($, key, text) {
 function setPage($, next) {
   if (page === 4 && next !== 4) void persistNotes($, true);
   page = next;
-  void saveUi($);
+  viewChanged($);
   redraw($);
 }
 
@@ -424,7 +490,11 @@ async function applyTheme($, field, name) {
   try {
     await saveUi($);
     await persistNotes($, true);
-    if (notes.dirty) { fail('Quick Notes 有文字還沒存好，先到 /attention 4 處理'); return; }
+    if (notes.dirty) {
+      // With no error the text is only on its way to the store; page four would have nothing to put right.
+      fail(notes.saveError === null ? 'Quick Notes 正在存檔，請再按一次「套用」' : 'Quick Notes 有文字還沒存好，先到 /attention 4 處理');
+      return;
+    }
     const {deny} = await $.config.set({key:`attention-mod.${field}`, value:name});
     if (deny !== undefined) fail(stripControls(deny));
   }
@@ -502,7 +572,10 @@ async function rebind($) {
   } catch { /* Keep waiting rather than restoring the ending conversation. */ }
 }
 
-/** Register passive observers and a memory-only attention panel. */
+/**
+ * Register passive observers and the attention panel. What it observes stays in memory; only the view ($.state) and
+ * Quick Notes ($.store) are stored.
+ */
 export function register(on, options) {
   recipient = parseRecipient(options?.feedbackRecipient);
   recipientNotice = recipientStatus(options?.feedbackRecipient);
@@ -512,16 +585,22 @@ export function register(on, options) {
     try {
       state = {...state, sessionId:await $.session.id(), enabled:true};
       endingSessionId = null;
+      // Noted before the next wait: a /clear from here on leaves only a stand-in of the stored view.
+      const startedIn = state.sessionId;
       now = await $.clock.now();
       if (state.inputsSince === null) state = {...state, inputsSince:now};
       await $.command.register({name:'attention', description:'開啟目前工作脈絡面板；/attention 1–4 切頁', immediate:true});
       startTimer($);
       void restore($);
       void readBranch($);
-      // Both come before the panel opens: a folded or closed one must not open, and an open one must not flash the wrong colours.
-      await restoreUi($);
-      await readClaudeTheme($);
-      if (!closed && !parked && e.isInteractive) await $.ui.open({id:'attention-mod', title:`你到底在忙什麼 v${VERSION}`, rows:18, columns:48});
+      // Both come before the panel opens: a folded or closed one must not open, and an open one must not flash the wrong
+      // colours. They share one wait; after it the panel opens in the dark shades, but never while the view is unknown.
+      let late = false;
+      const view = readUi($).then(read => landView($, read, {late, startedIn}));
+      await settledWithin($, Promise.all([view, readClaudeTheme($)]), STARTUP_WAIT_MS);
+      late = true;
+      if (viewFrom !== null) await openAtStart($, e.isInteractive);
+      else void view.then(() => openAtStart($, e.isInteractive)).catch(() => { /* A refused open leaves the panel closed. */ });
     } catch { /* Panel setup cannot block the main session. */ }
     return result;
   });
@@ -638,18 +717,19 @@ export function register(on, options) {
     // "/attention 2" picks a page; any other argument only opens the panel on the page it already shows.
     const next = pageFromArgs(e.args);
     if (next !== null) setPage($, next);
+    // Cleared whether or not the panel is known to be folded: an earlier load may have pinned a row this one never read about.
+    statusPinned = false;
+    try { $.ui.status(undefined); } catch {}
     if (parked) {
       parked = false;
-      statusPinned = false;
-      try { $.ui.status(undefined); } catch {}
       // Redraws the status line without the row.
       redraw($);
     }
-    void saveUi($);
-    await $.ui.open({id:'attention-mod', title:`你到底在忙什麼 v${VERSION}`, rows:18, columns:48});
+    viewChanged($);
+    await openPanel($);
     return {};
   });
-  on('ui.close', {id:'attention-mod'}, ($, e, next) => { closed = true; void saveUi($); return next(e); });
+  on('ui.close', {id:'attention-mod'}, ($, e, next) => { closed = true; viewChanged($); return next(e); });
   // While parked, one coloured row goes under whatever the person's own status line printed.
   on('ui.render', {component:'StatusLine'}, ($, e, next) => {
     if (!parked) return next(e);
@@ -682,7 +762,7 @@ export function register(on, options) {
     const dock = e.props.placement === 'dock';
     const theme = themeFor(e.props.placement);
     // The dock's height belongs to the host, so folding it would only leave a tall empty frame.
-    const header = drawHeader(view, els, dock ? () => park($) : () => { collapsed = !collapsed; void saveUi($); if (collapsed) void refreshSession($); redraw($); }, e.props.placement);
+    const header = drawHeader(view, els, dock ? () => park($) : () => { collapsed = !collapsed; viewChanged($); if (collapsed) void refreshSession($); redraw($); }, e.props.placement);
     if (collapsed && !dock) return els.Box({flexDirection:'column', children:[header, drawFoldedRow(els, theme)]});
     // The tab strip sits under the title in every expanded layout; each page then draws only its own sections.
     const head = [header, drawTabs(els, page, n => setPage($, n))];

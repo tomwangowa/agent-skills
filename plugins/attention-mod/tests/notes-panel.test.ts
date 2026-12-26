@@ -97,7 +97,7 @@ test('a directory change re-keys the note and updates the worktree row within tw
   const pane=await $.ui.mount(paneTarget('terminal','inline'));
   await pane.press({key:'page-2'});
   expect(await renderedText(pane)).toContain('工作目錄：/other/worktree\n分支：feat/x');
-  expect(await renderedText(pane)).not.toContain('待下一回合更新');
+  expect(await renderedText(pane)).not.toContain('分支：讀取中');
 });
 
 /** Types into the Quick Notes input the way the person would: `change` on each edit, `submit` on Enter. */

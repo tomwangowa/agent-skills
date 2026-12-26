@@ -10,7 +10,7 @@ export function host(on, options={}) {
   let sessionId='session-one';
   on('session.id',()=>({value:sessionId}));
   on('session.messages',()=>options.readMessages ? options.readMessages() : {value:options.messages ?? []});
-  on('command.register',($,e)=>{record.commands.push(e);return {value:{command:e.name}};});
+  on('command.register',async($,e)=>{record.commands.push(e);await options.register?.();return {value:{command:e.name}};});
   on('ui.open',($,e)=>{record.opens.push(e);return {value:{isPlaced:true}};});
   on('session.start',($,e)=>({cwd:e.cwd}));
   on('session.end',($,e)=>({sessionId:e.sessionId}));
@@ -26,9 +26,10 @@ export function host(on, options={}) {
   on('session.cwd',async()=>({value:options.cwd ? await options.cwd() : '/repo/worktrees/feat-x'}));
   on('agent.list',async()=>({value:options.agents ? await options.agents() : null}));
   // The permission mode the engine keeps; `mode` may be a function, so a test can make the read fail.
-  on('state.get',{plugin:'engine',key:'mode'},async()=>({value:{value:typeof options.mode === 'function' ? await options.mode() : options.mode ?? 'default',version:1}}));
-  // The view kept across a reload: `ui` is what an earlier load stored, or a function that may throw; `record.ui` is the stored view now.
-  on('state.get',{plugin:'attention-mod',key:'ui'},()=>({value:{value:typeof record.ui === 'function' ? record.ui() : record.ui,version:1}}));
+  // A throw is answered as a deny, here and for `ui`: a hook that throws is only skipped, and the read would then find nothing instead of failing.
+  on('state.get',{plugin:'engine',key:'mode'},async()=>{ try { return {value:{value:typeof options.mode === 'function' ? await options.mode() : options.mode ?? 'default',version:1}}; } catch(error) { return {deny:error.message}; } });
+  // The view kept across a reload: `ui` is what an earlier load stored, or a function that may throw or hold the read open; `record.ui` is the stored view now.
+  on('state.get',{plugin:'attention-mod',key:'ui'},async()=>{ try { return {value:{value:typeof record.ui === 'function' ? await record.ui() : record.ui,version:1}}; } catch(error) { return {deny:error.message}; } });
   on('state.set',{plugin:'attention-mod',key:'ui'},($,e)=>{ record.ui=e.value; return {value:{isSet:true,version:2}}; });
   on('ui.close',($,e)=>{record.closes.push(e.id);return {value:undefined};});
   on('ui.status',($,e)=>{record.statuses.push(e.text);return {value:undefined};});
