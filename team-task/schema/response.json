@@ -1,0 +1,27 @@
+{
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "id",
+      "action",
+      "evidence"
+    ],
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "action": {
+        "type": "string",
+        "enum": [
+          "fixed",
+          "disputed"
+        ]
+      },
+      "evidence": {
+        "type": "string"
+      }
+    }
+  }
+}
