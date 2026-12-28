@@ -32,7 +32,8 @@ def git(root: Path, *args: str, stdin: bytes | None = None, env: dict | None = N
                           input=stdin, capture_output=True, env=full_env)
     if done.returncode:
         detail = done.stderr.decode('utf-8', 'replace').strip().splitlines()
-        raise TeamTaskError(f"git {args[0]} failed: {detail[-1] if detail else 'no output'}")
+        name = args[2] if args[0] == '-c' else args[0]
+        raise TeamTaskError(f"git {name} failed: {detail[-1] if detail else 'no output'}")
     return done.stdout
 
 
@@ -159,8 +160,8 @@ def review_diff(root: Path, base: str, exclude: list[str]) -> tuple[bytes, list[
                'GIT_ALTERNATE_OBJECT_DIRECTORIES': str(objects)}
         git(root, 'read-tree', base, env=env)
         # Compared through this fresh index, because the user's own may carry marks that hide changes.
-        changed = set(_split(git(root, 'diff', '--no-renames', '--name-only', '-z',
-                                 '--ignore-submodules=none', '--', env=env))) - (absent - set(on_disk))
+        changed = set(_split(git(root, '-c', 'diff.autoRefreshIndex=true', 'diff', '--no-renames',
+                                 '--name-only', '-z', '--ignore-submodules=none', '--', env=env))) - (absent - set(on_disk))
         # The diff would show the old content, which the size and text limits kept back so far.
         unfit = _unsendable_blobs(root, tree, changed | set(remove))
         changed |= unfit

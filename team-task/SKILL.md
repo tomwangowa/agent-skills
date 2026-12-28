@@ -1,6 +1,6 @@
 ---
 name: team-task
-description: Use when the user types /team-task <purpose> to run one task with several AIs. Claude Code leads and is the only one that edits files; Codex proposes, debates the plan once and reviews the code for at most two rounds; omp adds one proposal. A new Claude subagent replaces Codex or omp when it is not installed. The user approves the brief and the plan and makes the final call.
+description: Use when the user types /quality-gates:team-task <purpose> (or /team-task) to run one task with several AIs. Claude Code leads and is the only one that edits files; Codex proposes, debates the plan once and reviews the code for at most two rounds; omp adds one proposal. A new Claude subagent replaces Codex or omp when it is not installed. The user approves the brief and the plan and makes the final call.
 compatibility: Designed for Claude Code on macOS or Linux. Requires git, python3 and gitleaks or trufflehog. Codex CLI and omp are recommended.
 allowed-tools: Agent, Bash, Read, Write, Edit
 disable-model-invocation: true
@@ -23,7 +23,7 @@ disable-model-invocation: true
 
 1. **檢查：** `tt check --purpose "<目的>"`。它一次列出所有缺少的工具、登入與分支問題。被拒絕就停下來，
    把安裝指令、登入指令和 `/repo-workflow:task-bootstrap …` 原樣給使用者。使用者切到新 worktree 後，
-   再輸入一次 `/team-task <目的>`。Codex 或 omp 沒有安裝時不會被拒絕，但要告訴使用者會由 subagent 代替。
+   再輸入一次原本的指令。沒有安裝 `repo-workflow` 時，改給訊息裡的 `git worktree add` 指令。Codex 或 omp 沒有安裝時不會被拒絕，但要告訴使用者會由 subagent 代替。
 2. **任務單：** 讀相關程式碼，在暫存目錄寫 `brief.json`（格式見下），執行 `tt start --brief <檔案>`。
    把產生的 `brief.md` 完整給使用者看，並說明核准就等於授權任務單上寫的外部呼叫次數，以及哪些資料會送出。
    要修改就改 `brief.json` 後重跑 `start`。

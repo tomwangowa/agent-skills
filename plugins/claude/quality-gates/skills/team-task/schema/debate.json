@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "verdict",
+    "points"
+  ],
+  "properties": {
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "agree",
+        "disagree"
+      ]
+    },
+    "points": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "topic",
+          "position",
+          "evidence"
+        ],
+        "properties": {
+          "topic": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -88,6 +88,20 @@
     {
       "availability": "available_to_install",
       "category": "design-planning",
+      "id": "team-task",
+      "invocation_intent": "user",
+      "lifecycle": "experimental",
+      "package": "quality-gates",
+      "provider": "quality-gates:team-task",
+      "surfaces": {
+        "listed_in_readme": false,
+        "routable": true,
+        "sync": false
+      }
+    },
+    {
+      "availability": "available_to_install",
+      "category": "design-planning",
       "id": "brainstorming",
       "invocation_intent": "model",
       "lifecycle": "promoted",

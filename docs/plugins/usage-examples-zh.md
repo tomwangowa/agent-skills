@@ -115,6 +115,22 @@
 
 **預期結果：** 快速查看 session 內容，並為下次留下交接。Attention 摘要會把對話／工具節錄交給 Haiku，並使用模型 token；這和通用的 `repo-workflow` 交接是兩套功能。
 
+## 10. 讓多個 AI 一起完成一件任務
+
+**僅限 Claude Code，套件：** `quality-gates` 0.3.0 以上。
+
+在任務的分支上輸入 `/quality-gates:team-task <任務目的>`。Claude Code 負責修改檔案，Codex 和 omp 提供意見。
+
+**第一次使用前：**
+
+1. 安裝 `gitleaks`，例如 `brew install gitleaks`。沒有秘密掃描工具就不會送出任何資料。
+2. 要用 Codex 的話，登入一次專用資料夾：`mkdir -p ~/.codex-team-task && CODEX_HOME=~/.codex-team-task codex login`。
+3. 要用 omp 的話，先設定好模型供應商。
+
+沒有安裝 Codex 或 omp 也能用，會由新的 Claude subagent 代替。
+
+**預期結果：** 先看到任務單，列出會送出的資料、模型和呼叫次數，你核准後才開始。最後得到一份審查報告；它不會自動 commit。使用前先確認公司允許把該專案的程式碼送到這些服務。
+
 ## 套件用途速查
 
 | 套件 | 適合處理 |

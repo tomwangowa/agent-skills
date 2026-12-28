@@ -1,8 +1,12 @@
 """team-task: start gates, the brief, approvals and the call counter."""
 import json
+import os
+import shutil
+import subprocess
+import sys
 import unittest
 
-from team_task_support import RepoCase
+from team_task_support import FAKE_SECRET, GITLEAKS, ROOT, RepoCase
 
 
 class CheckTests(RepoCase):
@@ -10,6 +14,7 @@ class CheckTests(RepoCase):
         self.git('checkout', '-q', 'main')
         text = self.refused(2, 'check', '--purpose', 'add login')
         self.assertIn('/repo-workflow:task-bootstrap add login', text)
+        self.assertIn('git worktree add -b', text)  # for users without the repo-workflow plugin
 
     def test_check_refuses_detached_head(self):
         self.git('checkout', '-q', '--detach')
@@ -106,6 +111,23 @@ class StartTests(RepoCase):
 
     def test_brief_rejects_omp_file_that_is_excluded(self):
         self.assertIn('app.py', self.refused(2, 'start', '--brief', self.brief(exclude=['app.py'])))
+
+
+class InstalledTests(RepoCase):
+    @unittest.skipUnless(GITLEAKS, 'gitleaks is not installed')
+    def test_installed_plugin_copy_finds_its_scanner(self):
+        copy = self.temp / 'cache/quality-gates/0.0.0'
+        shutil.copytree(ROOT / 'plugins/claude/quality-gates', copy)
+        env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'}
+        code = ("import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import team_task, tt_repo;"
+                "tt_repo.scan([Path(sys.argv[2])])")
+        folder = self.temp / 'send'
+        self.write('a.txt', f'TOKEN = "{FAKE_SECRET}"\n', root=folder)
+        run = subprocess.run([sys.executable, '-c', code, str(copy / 'skills/team-task/scripts'), str(folder)],
+                             capture_output=True, text=True, env=env)
+        self.assertIn('a.txt', run.stderr)
+        self.assertNotIn('ModuleNotFoundError', run.stderr)
+        self.assertNotIn(FAKE_SECRET, run.stderr + run.stdout)
 
 
 class ToolTests(RepoCase):

@@ -263,7 +263,9 @@ def refuse_code_changes(record: Path, state: dict) -> dict:
 
 def gate_start(root: Path, purpose: str, allow_draft: bool) -> Path | None:
     """Refuse an unsuitable starting point; return an unapproved draft that may be replaced."""
-    bootstrap = f"/repo-workflow:task-bootstrap {purpose or '<purpose>'}"
+    bootstrap = (f"/repo-workflow:task-bootstrap {purpose or '<purpose>'}\n"
+                 'Without the repo-workflow plugin, run this instead and continue in the new folder:\n'
+                 f'git worktree add -b task/<name> ../{root.name}-<name>')
     branch = current_branch(root)
     if not branch or branch in default_branches(root):
         raise TeamTaskError(f"not on a task branch (now: {branch or 'detached HEAD'}). "

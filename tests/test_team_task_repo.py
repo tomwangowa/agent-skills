@@ -211,6 +211,13 @@ class SnapshotTests(RepoCase):
                     if (flag, action) != ('--skip-worktree', 'delete'):
                         self.assertIn(name, unsent)
 
+    def test_unchanged_files_are_not_reported_whatever_the_diff_settings(self):
+        self.git('config', 'diff.autoRefreshIndex', 'false')
+        self.write('app.py', 'changed = 1\n')
+        diff, unsent = self.tt.review_diff(self.repo, self.base, [])
+        self.assertIn(b'changed = 1', diff)
+        self.assertEqual(unsent, [])
+
     def test_old_content_stays_out_when_the_file_is_only_untracked(self):
         self.write('big.txt', 'OLD-LARGE\n' * 200_000)
         self.git('add', '-A'); self.git('commit', '-qm', 'big')
