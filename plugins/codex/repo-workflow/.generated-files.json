@@ -2,15 +2,15 @@
   "files": {
     ".codex-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "ee2d247a5b2435ae79cf1ccabd78282c60504ee0c454fc3ec50e9e908b076718"
+      "sha256": "eea7750f95c2019d360a75ec65953f6aee43ca9d64a6078a1d455311d1466503"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "bc5d1fc60ea5967dd0bf6c8d6b6d2683abeb56436eaa13c93b43d4f4ecc9b039"
+      "sha256": "b83b4c6b3955d4f6dd9a65f0f0d42eac225ad5cb270bc8d5dbe38ff6a96c55cd"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "cc36a6d52859af91545f8935d6498a1c15f4e6292c139fc8499afbe4e142586b"
+      "sha256": "dd4bc3f4f72b755bdd252b91c7f1d3c3e782730c9edd8b9fb80d885996b1a63a"
     },
     "installation.md": {
       "mode": 420,
@@ -58,7 +58,7 @@
     },
     "skills/task-bootstrap/SKILL.md": {
       "mode": 420,
-      "sha256": "455b25b9d3ca8f981d999d8dc969017a32517f6c6639e2abbdf3a6d845c0190c"
+      "sha256": "3fece0b4e5608d97f52a7e0a74f0d855b69b7cd3e70342d934041dc8591c906d"
     },
     "skills/task-bootstrap/agents/openai.yaml": {
       "mode": 420,
