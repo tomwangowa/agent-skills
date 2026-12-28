@@ -61,6 +61,7 @@ Each entry uses two labels:
 
 #### Fixed
 
+- `[fix][integration]` `task-bootstrap`（`repo-workflow` 0.3.3）建好 worktree 後，在 Claude Code 改成優先請使用者輸入 `/cd <路徑>`，讓目前的對話直接移過去，不必寫交接檔再重開 session；`cd ... && claude` 保留為備案。原本寫的「session 切不過去」不正確。`baseline` 模式仍優先建議開新 session，因為在 Claude Code 2.1.358 實測，`/cd` 之後不會出現只存在於新 worktree 的 skill，與官方文件所說的立即載入不同。Codex 建好 worktree 後的做法不變；選擇回到既有 worktree 時，現在會正確給出 `codex` 指令，原本給的是 `claude`。
 - `[fix][tooling]` `skill-auditor`（`skill-toolbox` 0.1.9）的 `audit_skill.sh`，`-o`／`--output` 後面沒有給路徑時，改成印出錯誤並以 exit 1 結束。原本在 macOS 內建的 bash 3.2 上，什麼都沒稽核卻以 exit 0 結束。
 - `[fix][docs]` 修掉幾處過時或互相衝突的 skill 說明（`quality-gates` 0.2.10、`skill-toolbox` 0.1.8）：自我審查警告只在這個 session 改過受審檔案時附上（`completion-gate`、`code-review-codex`）；Refactored Patch 的產出條件統一為受審內容約 200 行以內或 3 個檔案以內；`skill-auditor` 改成以輸出有沒有 `Report saved to:` 判斷稽核是否完成，並寫明同名 skill 的預設報告會被覆蓋。
 - `[fix][docs]` `code-review-claude` 的 `references/language-checklists.md`（`quality-gates` 0.2.9）出處一段原本指向 repo 裡沒有的 `demos/` 資料夾，改成說明原始結果檔不在本 repo。`CLAUDE.md` 改寫部署說明：plugin 直接讀 `main`；只有 `global/`、`output-styles/`、`deai-voice-rewrite/` 要併進 `production` 才生效。
@@ -95,6 +96,7 @@ Each entry uses two labels:
 
 #### Fixed
 
+- `[fix][integration]` After creating a worktree, `task-bootstrap` (`repo-workflow` 0.3.3) in Claude Code now first asks the user to type `/cd <path>`, which moves the current conversation there without a handoff file or a new session; `cd ... && claude` stays as the fallback. The earlier statement that a session cannot switch was wrong. `baseline` mode still recommends a new session first, because on Claude Code 2.1.358 a skill that exists only in the new worktree did not appear after `/cd`, although the official documentation says skills load right after the move. In Codex the step after creating a worktree is unchanged; choosing to return to an existing worktree now gives the `codex` command instead of `claude`.
 - `[fix][tooling]` `audit_skill.sh` in `skill-auditor` (`skill-toolbox` 0.1.9) now prints an error and exits 1 when `-o`/`--output` has no path. Under the bash 3.2 that ships with macOS it used to exit 0 without auditing anything.
 - `[fix][docs]` Fixed stale or conflicting skill wording (`quality-gates` 0.2.10, `skill-toolbox` 0.1.8): the self-review warning applies only when this session edited the files in scope (`completion-gate`, `code-review-codex`); the Refactored Patch limit is stated the same way everywhere, reviewed content of about 200 lines or fewer, or 3 files or fewer; `skill-auditor` now judges a run by whether it printed `Report saved to:`, and says that the default report of a same-named skill is replaced.
 - `[fix][docs]` The provenance note in `code-review-claude`'s `references/language-checklists.md` (`quality-gates` 0.2.9) pointed to a `demos/` directory that the repository does not contain; it now says the raw result files are not in this repository. `CLAUDE.md` now states that plugins read `main`, and that only `global/`, `output-styles/` and `deai-voice-rewrite/` need a merge into `production` to take effect.

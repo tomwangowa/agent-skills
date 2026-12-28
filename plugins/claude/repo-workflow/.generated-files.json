@@ -2,15 +2,15 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "ae5483e97f49dd8acb684a892a5815a5509e57c843c7cd0f114100b35a4dd028"
+      "sha256": "2e4d85fb968ebba3916e0f33fa3c586b6bd1fac70eb18bbf098c96778ab97378"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "bc5d1fc60ea5967dd0bf6c8d6b6d2683abeb56436eaa13c93b43d4f4ecc9b039"
+      "sha256": "b83b4c6b3955d4f6dd9a65f0f0d42eac225ad5cb270bc8d5dbe38ff6a96c55cd"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "60aacffa4576956c2d7e224251a5b21d7f58b9858813888ace027a91d9e39b7c"
+      "sha256": "ff54d492b0271c556c9c85f94829c1a3eb4c07214be4ffbda20eae15522ac214"
     },
     "installation.md": {
       "mode": 420,
@@ -58,7 +58,7 @@
     },
     "skills/task-bootstrap/SKILL.md": {
       "mode": 420,
-      "sha256": "455b25b9d3ca8f981d999d8dc969017a32517f6c6639e2abbdf3a6d845c0190c"
+      "sha256": "3fece0b4e5608d97f52a7e0a74f0d855b69b7cd3e70342d934041dc8591c906d"
     },
     "skills/task-bootstrap/agents/openai.yaml": {
       "mode": 420,

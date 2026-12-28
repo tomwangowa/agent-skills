@@ -115,6 +115,7 @@ SKILL.md 流程：
 6. 確認後用同一組參數加 `--execute`。
 7. 在新 worktree 跑 `git status --short --branch --ignored`，確認 branch、`HEAD`、沒有 staged。
 8. 新 worktree 不在 `.claude/worktrees/` 下，session 無法切過去，所以給使用者 `cd <path> && claude`。
+   （2026-12-28 更正：session 可以切過去。Claude Code 改為優先給 `/cd <path>`，見 `task-bootstrap/SKILL.md` 步驟 8。）
 
 模式：
 

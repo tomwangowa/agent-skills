@@ -16,7 +16,7 @@ disable-model-invocation: true
 腳本先算出計畫，使用者確認後才動手。不 push、不 commit、不清理。
 
 > 腳本是 `python3 <skill_base_directory>/scripts/bootstrap_worktree.py`，`<skill_base_directory>` 取自這個 skill 實際安裝的位置。
-> 每個子指令在 stdout 印一個 JSON 物件。路徑、分支名、任務描述可能含空白、單引號或中日韓文字，帶進指令時要用單引號包起來（寫法見 Security Considerations）。
+> 每個子指令在 stdout 印一個 JSON 物件。路徑、分支名、任務描述可能含空白、單引號或中日韓文字，帶進 shell 指令時要用單引號包起來（寫法見 Security Considerations）。
 
 ## When to Use
 
@@ -59,7 +59,7 @@ python3 <skill_base_directory>/scripts/bootstrap_worktree.py delegate --runtime 
 - `session-start` 的最後一步會問「從哪裡開始」。這裡改成接著做下面的步驟，不問那一句，因為使用者要開的是新任務。
 - `session-start` 自己找到 repo-local 的 session-start 時，照它的規則轉手，做完回到這裡的步驟 3。
 - 接了 handoff，而且它的 `worktree`（`check` 回傳的 `fields.worktree`）指向的目錄還在：先問使用者，
-  要回那個 worktree 繼續，還是仍然開新任務。選回去，就給 `cd '<worktree>' && claude` 讓使用者自己切，然後結束，不建任何東西。
+  要回那個 worktree 繼續，還是仍然開新任務。選回去，就照步驟 8 給切換方式（`<target>` 換成那個 worktree 的路徑；這裡不看模式，Claude Code 一律先給 `/cd`，再附備案），然後結束，不建任何東西。
   選開新任務，繼續步驟 3。
 - 讀不到 `../session-start/SKILL.md`：明說這步無法做，問使用者要不要跳過 `session-start` 直接往下。不要自己決定跳過。
 
@@ -155,13 +155,23 @@ git -C '<target>' rev-parse HEAD
 
 ### 8. Hand Back
 
-新 worktree 不在目前 session 的 `.claude/worktrees/` 下（預設位置就不在），session 切不過去，所以給使用者一行：
+Claude Code：請使用者在目前的 session 輸入這一行，對話會一起移到新 worktree，不必寫交接檔或重開 session：
 
-```bash
-cd '<target>' && claude
+```text
+/cd <target>
 ```
 
-Codex 使用者把 `claude` 換成 `codex`。簡短交代：建了什麼（分支、位置、複製了哪些檔案、symlink 有沒有建），
+- `/cd` 是 Claude Code 的內建指令，不是 shell。路徑照原樣貼上，有空格或單引號也不用加引號。
+- `/cd` 只能由使用者輸入，不要代跑，也不要用 Bash 的 `cd` 代替。
+- 同時附上備案 `cd '<target>' && claude`（在 shell 執行，開一個沒有先前對話的新 session），
+  給 `/cd` 不能用（Claude Code 2.1.169 起才有）或想從空白對話開始的人。
+- 要用只存在於新 worktree 的專案 skill，就要開新 session：在 2.1.358 實測，`/cd` 之後這種 skill 不會出現，
+  `/reload-skills` 也沒用，和官方文件說的「移動後立即載入」不同。
+- 所以 `baseline` 模式先給備案，再附 `/cd <target>`，並說明原因：那個分支可能有自己的專案 skill。
+
+Codex：給 `cd '<target>' && codex`。
+
+簡短交代：建了什麼（分支、位置、複製了哪些檔案、symlink 有沒有建），
 然後把控制權還給使用者。不要自己開始做任務，也不要在原本的 checkout 動手。
 
 ## Error Handling
@@ -272,7 +282,7 @@ Agent: create --mode main --branch 'fix/login-redirect' --task '修 login redire
        問「照這份計畫建立嗎？」
 User: 好
 Agent: 同樣的參數加 --execute → git status 顯示 ## fix/login-redirect，HEAD 與 head 相同，沒有 staged，.env 在 !! 清單
-       → 給 cd '<target>' && claude
+       → 請使用者輸入 /cd <target>，並附上備案 cd '<target>' && claude
 ```
 
 ### Example 2: `baseline` 模式
@@ -283,7 +293,7 @@ Agent: delegate 得空 → session-start → 是 git repo
 Agent: create --mode baseline --branch 'release/2.3' --task '看一下 release/2.3 的行為'
        計畫：fetch origin 的 release/2.3 → worktree add --track；不複製 .env，不建 symlink（baseline 模式）
 User: 好
-Agent: 同樣的參數加 --execute → status 第一行 ## release/2.3...origin/release/2.3 → 給 cd 指令
+Agent: 同樣的參數加 --execute → status 第一行 ## release/2.3...origin/release/2.3 → 先給 cd '<target>' && claude，說明這個分支可能有自己的 skill，再附上 /cd <target>
 ```
 
 ### Example 3: 非 git 目錄

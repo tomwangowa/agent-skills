@@ -1,6 +1,6 @@
 # repo-workflow
 
-Version 0.3.2; claude CLI.
+Version 0.3.3; claude CLI.
 
 Included skills:
 
