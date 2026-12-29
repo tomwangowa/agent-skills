@@ -35,3 +35,8 @@ c0b8ca9e19a1a08111ee25fae6299586bd45448a:plugins/codex/technical-decisions/.sour
 3a15a2f491224a6e622d83dbbc3b27990cf8d67d:plugins/codex/quality-gates/.source.json:generic-api-key:102
 3a15a2f491224a6e622d83dbbc3b27990cf8d67d:plugins/claude/technical-decisions/.source.json:generic-api-key:117
 3a15a2f491224a6e622d83dbbc3b27990cf8d67d:plugins/codex/technical-decisions/.source.json:generic-api-key:117
+# Same false positive for the changed scan-secrets.sh hashes in commit 8dbd981.
+8dbd98121ed70f1cc99d8bdbc4add693aebf265a:plugins/claude/quality-gates/.source.json:generic-api-key:102
+8dbd98121ed70f1cc99d8bdbc4add693aebf265a:plugins/claude/technical-decisions/.source.json:generic-api-key:117
+8dbd98121ed70f1cc99d8bdbc4add693aebf265a:plugins/codex/quality-gates/.source.json:generic-api-key:102
+8dbd98121ed70f1cc99d8bdbc4add693aebf265a:plugins/codex/technical-decisions/.source.json:generic-api-key:117
