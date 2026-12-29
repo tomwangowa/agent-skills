@@ -86,7 +86,7 @@
       "technical-proposal-review",
       "ui-design-analyzer"
     ],
-    "version": "0.2.6"
+    "version": "0.2.7"
   },
   "resources": {
     "assumption-extractor/SKILL.md": "baded6842af910b0abbef9692dc2eb16a5a41dd507af02e963cabbc168449080",
@@ -114,7 +114,7 @@
     "raise-the-bar/agents/openai.yaml": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
     "raise-the-bar/scripts/gitleaks-rules.toml": "3e438f0293dc1f652021d960d31a7ff4d97f738f1cc1f500fa463e925efd67cf",
     "raise-the-bar/scripts/judge.py": "4dcd2ae385b5f92992d4d236c9df2d1062f86479610ef6ad67e04b574285f40a",
-    "raise-the-bar/scripts/scan-secrets.sh": "7c14ff6af790c220fdb421ad0960dbf9581ffc8695453a2851e82efc5e0a62ca",
+    "raise-the-bar/scripts/scan-secrets.sh": "2a2c353290d0dbeb8583fc13d2187e0f953357fbf6c9e513c1d94031d7e088dc",
     "research-cross-validator/SKILL.md": "681f2708a6ff55a9c69a0d462532a17c5139962fa1045978d424f02f9b292222",
     "research-synthesis/SKILL.md": "2bca1e8fdf21e754d7e1a1ac3ed5fd4c70960916062ab616c7435ccd99a84ae4",
     "role-orchestrator/SKILL.md": "6337b046ad35d803c51b276e94f43b545c94cb9afea3f9ac53e204fd8e294c81",

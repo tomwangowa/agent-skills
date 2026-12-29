@@ -2,15 +2,15 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "835dd51a3bff0ba5bf39001b2dc50ac1ed6c28930e1247471714214e8d3267e5"
+      "sha256": "45e1ba12bea6727c3beb71a95a66d342dad2c6f233c824fbe2d25e234f9d69ad"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "b1a4275066f3fb67bc2a528b1b667975b2ed0d8abd7c8ebbf9bb6def050f08dd"
+      "sha256": "989b3b8b4480e477c542d16a4a714b8888207ea01ebe5b19ba954ea39efe4ffd"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "dbb993234d9ec285f95d41131701deb113ea1535a1b1b64d22591a6990e0e4ce"
+      "sha256": "c92542f7e942e812d02dde9646808cfe2a2c56398e6937f623b5d05bed6ee598"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -126,7 +126,7 @@
     },
     "skills/raise-the-bar/scripts/scan-secrets.sh": {
       "mode": 493,
-      "sha256": "7c14ff6af790c220fdb421ad0960dbf9581ffc8695453a2851e82efc5e0a62ca"
+      "sha256": "2a2c353290d0dbeb8583fc13d2187e0f953357fbf6c9e513c1d94031d7e088dc"
     },
     "skills/research-cross-validator/SKILL.md": {
       "mode": 420,

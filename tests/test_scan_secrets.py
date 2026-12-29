@@ -62,6 +62,7 @@ if [ "$1" = "git" ]; then
   if [ -n "$STUB_OUTPUT_GIT" ]; then out="$STUB_OUTPUT_GIT"; fi
 fi
 case "$PWD" in
+  */messages) if [ -n "$STUB_SKIPPED_MESSAGES" ]; then skipped messages.txt; fi ;;
   */rescan) rc="${STUB_RC_RESCAN:-0}"; if [ -n "$STUB_RESCAN_SKIPS" ]; then skipped 1/x; fi ;;
   *) if [ -n "$STUB_SKIPPED" ] && [ "$1" = "dir" ]; then skipped "$STUB_SKIPPED"; fi ;;
 esac
@@ -246,7 +247,7 @@ class ScanSecretsTest(unittest.TestCase):
         git(decoys / repo.name, 'init', '-q')
         result = self.run_script(Path(repo.name), cwd=repo.parent, CDPATH=str(decoys))
         self.assert_rc(result, 0)
-        _, history = self.scan_calls()
+        _, history, _ = self.scan_calls()
         self.assertEqual(history[0], 'git')
         self.assertTrue(history[1].startswith('file://'), history[1])
         self.assertEqual(Path(history[1][len('file://'):]).resolve(), repo.resolve())
@@ -278,12 +279,13 @@ class ScanSecretsTest(unittest.TestCase):
         self.stub('gitleaks')
         target = self.git_repo_with_uncommitted()
         self.assert_rc(self.run_script(target), 0)
-        files, history = self.scan_calls()
+        files, history, messages = self.scan_calls()
         self.assertEqual(files[:2], ['dir', '.'])
         self.assertEqual(history[:2], ['git', str(target.resolve())])
-        files_cwd, _ = self.scan_cwds()
+        files_cwd, _, messages_cwd = self.scan_cwds()
         self.assert_cwd(files_cwd, target)
-        for call in (files, history):
+        self.assertEqual(Path(messages_cwd).name, 'messages')
+        for call in (files, history, messages):
             for flag in GITLEAKS_FLAGS:
                 self.assertIn(flag, call)
 
@@ -291,7 +293,7 @@ class ScanSecretsTest(unittest.TestCase):
         self.stub('gitleaks')
         target = self.worktree()
         self.assert_rc(self.run_script(target), 0)
-        self.assertEqual([c[0] for c in self.scan_calls()], ['dir', 'git'])
+        self.assertEqual([c[0] for c in self.scan_calls()], ['dir', 'git', 'dir'])
 
     def test_gitleaks_empty_repo_skips_history(self):
         self.stub('gitleaks')
@@ -495,10 +497,10 @@ class ScanSecretsTest(unittest.TestCase):
         self.stub('trufflehog')
         target = self.git_repo_with_uncommitted()
         self.assert_rc(self.run_script(target), 0)
-        files, history = self.scan_calls()
+        files, history, messages = self.scan_calls()
         self.assertEqual(files[:2], ['filesystem', str(target.resolve())])
         self.assertEqual(history[:2], ['git', f'file://{target.resolve()}'])
-        for call in (files, history):
+        for call in (files, history, messages):
             for flag in TRUFFLEHOG_FLAGS:
                 self.assertIn(flag, call)
 
@@ -1098,6 +1100,149 @@ class ScanSecretsTest(unittest.TestCase):
         git(repo, 'commit', '-qm', 'three', '--allow-empty')
         repo.mkdir(exist_ok=True)
         self.assert_rc(self.scan_with(env, repo), 2)
+
+    def message_repo(self, git, name):
+        repo = self.tmp / name
+        repo.mkdir()
+        git(repo, 'init', '-q')
+        (repo / 'a.txt').write_text('x\n')
+        git(repo, 'add', '-A')
+        git(repo, 'commit', '-qm', 'first')
+        return repo
+
+    def test_secret_in_commit_or_tag_message_is_found(self):
+        env, git = self.history_env()
+        token = fake_github_token()
+        cases = {
+            'subject': lambda r: git(r, 'commit', '-q', '--allow-empty', '-m', f'use github_token = {token}'),
+            'body': lambda r: git(r, 'commit', '-q', '--allow-empty', '-m', 'x', '-m', f'github_token = {token}'),
+            'tag': lambda r: git(r, 'tag', '-a', 'v1', '-m', 'release', '-m', f'github_token = {token}'),
+            'other-branch': lambda r: (git(r, 'checkout', '-qb', 'side'),
+                                       git(r, 'commit', '-q', '--allow-empty', '-m', f'github_token = {token}'),
+                                       git(r, 'checkout', '-q', '-')),
+        }
+        for scanner in ('gitleaks', 'trufflehog'):
+            if not shutil.which(scanner):
+                continue
+            self.link(scanner)
+            for name, make in cases.items():
+                with self.subTest(scanner=scanner, case=name):
+                    repo = self.message_repo(git, f'{scanner}-{name}')
+                    self.assert_rc(self.scan_with(env, repo), 0)
+                    make(repo)
+                    git(repo, 'commit', '-q', '--allow-empty', '-m', 'later')
+                    result = self.scan_with(env, repo)
+                    self.assert_rc(result, 2)
+                    self.assertIn('BLOCKED (messages)', result.stdout)
+                    self.assertNotIn(token, result.stdout + result.stderr)
+                    if shutil.which('jq', path=SYSTEM_PATH):
+                        kind, ref = ('tag', 'v1') if name == 'tag' else ('commit', 'side' if name == 'other-branch' else 'HEAD~1')
+                        self.assertIn(f'{kind}={git(repo, "rev-parse", ref)[:12]} ', result.stdout)
+            (self.bin / scanner).unlink()
+
+    def test_message_cannot_make_the_message_file_look_like_an_archive(self):
+        # A tar mark at byte 257, counted from the first byte of the file, made gitleaks skip every message.
+        self.link('gitleaks')
+        env, git = self.history_env()
+        repo = self.message_repo(git, 'tar')
+        git(repo, 'commit', '-q', '--allow-empty', '-m', f'github_token = {fake_github_token()}')
+        git(repo, 'commit', '-q', '--allow-empty', '-m', 'x')
+        for shift in range(7):
+            with self.subTest(shift=shift):
+                git(repo, 'commit', '-q', '--amend', '--allow-empty', '-m', 'x' * (shift + 1) + 'ustar  ' * 80)
+                self.assert_rc(self.scan_with(env, repo), 2)
+
+    def test_skipped_message_file_is_an_error(self):
+        self.stub('gitleaks')
+        result = self.run_script(self.git_repo_with_uncommitted(), STUB_SKIPPED_MESSAGES='1')
+        self.assert_rc(result, 3)
+        self.assertNotIn('PASS: ', result.stdout)
+
+    def test_text_after_a_signature_mark_in_a_tag_is_scanned(self):
+        env, git = self.history_env()
+        token = fake_github_token()
+        for scanner in ('gitleaks', 'trufflehog'):
+            if not shutil.which(scanner):
+                continue
+            self.link(scanner)
+            for kind in ('SIGNATURE', 'MESSAGE'):
+                with self.subTest(scanner=scanner, kind=kind):
+                    repo = self.message_repo(git, f'{scanner}-{kind}')
+                    git(repo, 'tag', '-a', 'v1', '-m', f'release\n\n-----BEGIN PGP {kind}-----\ngithub_token = {token}')
+                    result = self.scan_with(env, repo)
+                    self.assert_rc(result, 2)
+                    self.assertIn('BLOCKED (messages)', result.stdout)
+            (self.bin / scanner).unlink()
+
+    def test_private_key_at_the_start_of_a_tag_message_is_found(self):
+        env, git = self.history_env()
+        key = self.tmp / 'key'
+        subprocess.run(['ssh-keygen', '-q', '-t', 'rsa', '-b', '2048', '-m', 'PEM', '-N', '', '-f', str(key)], check=True)
+        for scanner in ('gitleaks', 'trufflehog'):
+            if not shutil.which(scanner):
+                continue
+            with self.subTest(scanner=scanner):
+                self.link(scanner)
+                repo = self.message_repo(git, f'{scanner}-key')
+                git(repo, 'tag', '-a', 'v1', '-F', str(key))
+                self.assertIn('BLOCKED (messages)', self.scan_with(env, repo).stdout)
+                (self.bin / scanner).unlink()
+
+    def test_rule_name_with_a_space_keeps_the_right_commit(self):
+        self.link('gitleaks')
+        if not shutil.which('jq', path=SYSTEM_PATH):
+            self.skipTest('jq is needed to see the commit')
+        env, git = self.history_env()
+        repo = self.message_repo(git, 'rule-name')
+        git(repo, 'commit', '-q', '--allow-empty', '-m', 'find-me-12345')
+        git(repo, 'commit', '-q', '--allow-empty', '-m', 'later')
+        rules = self.tmp / 'rules.toml'
+        rules.write_text('[[rules]]\nid = "my own 7 rule"\ndescription = "x"\nregex = "find-me-[0-9]+"\n')
+        result = self.scan_with({**env, 'GITLEAKS_CONFIG': str(rules)}, repo)
+        self.assertIn(f'rule=my own 7 rule commit={git(repo, "rev-parse", "HEAD~1")[:12]} ', result.stdout)
+
+    def test_real_gitleaks_message_that_ends_in_a_keyword_is_clean(self):
+        # What the script writes between two messages must not look like the value.
+        # That text holds the name of the work folder; a fixed one that looks random is the hard case.
+        self.link('gitleaks')
+        work = self.tmp / 'tmp.Q7xK2vP9mZ'
+        fake = self.bin / 'mktemp'
+        fake.write_text(f'#!/bin/sh\nmkdir "{work}" && echo "{work}"\n')
+        fake.chmod(0o755)
+        env, git = self.history_env()
+        repo = self.message_repo(git, 'keyword')
+        for word in ('token:', 'secret =', 'api_key:', 'password='):
+            git(repo, 'commit', '-q', '--allow-empty', '-m', f'explain the {word}')
+        git(repo, 'tag', '-a', 'v1', '-m', 'the token:')
+        self.assert_rc(self.scan_with(env, repo), 0)
+
+    def test_messages_ignore_git_settings(self):
+        self.link('gitleaks')
+        env, git = self.history_env()
+        repo = self.message_repo(git, 'message-settings')
+        git(repo, 'commit', '-q', '--allow-empty', '-m', f'github_token = {fake_github_token()}')
+        for key, value in (('color.ui', 'always'), ('format.pretty', 'oneline'), ('log.showSignature', 'true'),
+                           ('i18n.logOutputEncoding', 'UTF-16')):
+            with self.subTest(setting=key):
+                git(repo, 'config', '--global', key, value)
+                self.assert_rc(self.scan_with(env, repo), 2)
+                git(repo, 'config', '--global', '--unset', key)
+
+    def test_messages_that_git_cannot_list_are_an_error(self):
+        real = shutil.which('git', path=SYSTEM_PATH)
+        repo = self.git_repo_with_uncommitted()
+        for command in ('log', 'for-each-ref'):
+            for scanner in ('gitleaks', 'trufflehog'):
+                with self.subTest(command=command, scanner=scanner):
+                    self.stub(scanner)
+                    fake = self.bin / 'git'
+                    fake.write_text(f'#!/bin/sh\ncase " $* " in *" {command} "*) exit 128 ;; esac\nexec {real} "$@"\n')
+                    fake.chmod(0o755)
+                    result = self.run_script(repo)
+                    self.assert_rc(result, 3)
+                    self.assertNotIn('PASS (messages)', result.stdout)
+                    fake.unlink()
+                    (self.bin / scanner).unlink()
 
     def test_bare_repository_history_is_scanned(self):
         env, git = self.history_env()

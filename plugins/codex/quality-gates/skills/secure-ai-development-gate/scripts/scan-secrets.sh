@@ -175,6 +175,42 @@ finish() {
   return "$EXIT_OK"
 }
 
+# Writes every commit message and tag message, with the names and addresses that
+# `git log` shows, to one file: the scanners read only the changes in a commit.
+# A line in front of each message says where it comes from. It starts with "- ",
+# so that a message ending in "token:" is not read as a key with that line as
+# its value, and holds the random name of the work folder, so that a message
+# cannot imitate it. The newlines at the top keep a message from placing an
+# archive mark where a scanner looks for one, which would hide the whole file.
+# A tag is written whole: Git takes any text after a signature mark for the
+# signature, also when nobody signed.
+write_messages() {
+  local mark="- ${WORK##*/}"
+  mkdir "$WORK/messages"
+  if head -c "$RESCAN_PADDING" /dev/zero | tr '\0' '\n' >"$WORK/messages/messages.txt" \
+    && git -C "$TARGET" log --all --no-color --no-patch --no-notes --no-show-signature --encoding=UTF-8 \
+      --format="$mark commit %H%n%an <%ae>%n%cn <%ce>%n%B" >>"$WORK/messages/messages.txt" \
+    && git -C "$TARGET" for-each-ref --format="%(if:equals=tag)%(objecttype)%(then)$mark tag %(objectname)%0a%(taggername) %(taggeremail)%0a%(contents)%(end)" \
+      >>"$WORK/messages/messages.txt"; then
+    return 0
+  fi
+  echo "WARNING (messages): the commit and tag messages could not be listed."
+  record 0 1
+  return 1
+}
+
+# Reads "<line> <rule>" pairs and names the commit or tag at each line.
+# Argument: the word that the scanner uses for a rule.
+messages_summary() {
+  local rule line
+  while read -r line rule; do
+    echo "- $1=$rule $(awk -v mark="${WORK##*/}" -v line="$line" '
+      $1 == "-" && $2 == mark { source = $3 "=" substr($4, 1, 12) }
+      NR >= line { exit }
+      END { print source }' "$WORK/messages/messages.txt") secret=[REDACTED]"
+  done
+}
+
 # Argument: report path. In the report about padded copies, the original name
 # is put back and the padding lines are taken off again.
 gitleaks_summary() {
@@ -183,7 +219,9 @@ gitleaks_summary() {
     padding="$RESCAN_PADDING"
     names="$WORK/rescan-names.json"
   fi
-  if command -v jq >/dev/null 2>&1; then
+  if [[ "$report" == "$WORK/gitleaks-messages.json" ]] && command -v jq >/dev/null 2>&1; then
+    jq -r '.[]? | "\(.StartLine) \(.RuleID)"' "$report" | messages_summary rule
+  elif command -v jq >/dev/null 2>&1; then
     jq -r --argjson padding "$padding" --slurpfile names "$names" '
       .[]? |
       (if $padding > 0 then
@@ -405,6 +443,15 @@ run_gitleaks() {
 
   if [[ "$HISTORY" == "scan" ]]; then
     gitleaks_scan "history" "$WORK/gitleaks-history.json" git "$TARGET" "${args[@]}" --log-opts "$HISTORY_OPTIONS"
+    if write_messages; then
+      pushd -- "$WORK/messages" >/dev/null
+      gitleaks_scan "messages" "$WORK/gitleaks-messages.json" dir . "${args[@]}"
+      if [[ "$GITLEAKS_LOG" == *"$SKIPPED_TYPE"* || "$GITLEAKS_LOG" == *"$SKIPPED_NAME"* ]]; then
+        echo "WARNING (messages): gitleaks skipped the commit and tag messages."
+        record 0 1
+      fi
+      popd >/dev/null
+    fi
   fi
   report_history_state
 
@@ -420,7 +467,9 @@ run_gitleaks() {
 
 trufflehog_summary() {
   local output="$1"
-  if command -v jq >/dev/null 2>&1; then
+  if [[ "$output" == "$WORK/trufflehog-messages.jsonl" ]] && command -v jq >/dev/null 2>&1; then
+    jq -r '"\(.SourceMetadata.Data.Filesystem.line // 0) \(.DetectorName)"' "$output" | messages_summary detector
+  elif command -v jq >/dev/null 2>&1; then
     jq -r '
       "- detector=\(.DetectorName // "unknown") file=\(.SourceMetadata.Data.Filesystem.file // .SourceMetadata.Data.Git.file // "unknown")"
       + (if (.SourceMetadata.Data.Git.commit // "") != "" then " commit=\(.SourceMetadata.Data.Git.commit[0:12])" else "" end)
@@ -484,6 +533,9 @@ run_trufflehog() {
       trufflehog_scan "history" "$WORK/trufflehog-history.jsonl" git "file://$repo"
     else
       trufflehog_scan "history" "$WORK/trufflehog-history.jsonl" git "file://$repo" --bare
+    fi
+    if write_messages; then
+      trufflehog_scan "messages" "$WORK/trufflehog-messages.jsonl" filesystem "$WORK/messages"
     fi
   fi
   report_history_state

@@ -2,15 +2,15 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "c9364eaffc4ec72749a917b76d2ba93f889375ec1e3f1c2063379200eb510bf2"
+      "sha256": "e0436ac1ef71772b2cba345a3465c33941ff438418d773b20e7bede8e40a9b47"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "e8bc9f15ec8f161c1ea02a8adfd1141341d74235f95837bff0800a2e692c0083"
+      "sha256": "126a3749564a47e1c64f28b25a4a52f7b2b4aef223bbfe6303e697e31662fa78"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "f36b57149802a497c21548d2ff46b10d2328087dfbf9945d903de82f8594e5f2"
+      "sha256": "eb35999adc5a54e86fdc200bc557dccde6fa3bbe17358b8fdd5a0b7e141a6fcd"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -78,7 +78,7 @@
     },
     "skills/secure-ai-development-gate/SKILL.md": {
       "mode": 420,
-      "sha256": "a3a834c0e12a524ce85051c1cc389f5001f44cf7a8a0bf6c1d5dc4cd3742a867"
+      "sha256": "7806eeee9014d7224f3432d7a6cfbe27f67b80a6ead82fd52dd534fdd9846744"
     },
     "skills/secure-ai-development-gate/references/secret-patterns.md": {
       "mode": 420,
@@ -90,7 +90,7 @@
     },
     "skills/secure-ai-development-gate/scripts/scan-secrets.sh": {
       "mode": 493,
-      "sha256": "7c14ff6af790c220fdb421ad0960dbf9581ffc8695453a2851e82efc5e0a62ca"
+      "sha256": "2a2c353290d0dbeb8583fc13d2187e0f953357fbf6c9e513c1d94031d7e088dc"
     },
     "skills/secure-ai-development-gate/scripts/scan-staged-secrets.sh": {
       "mode": 493,
