@@ -171,8 +171,9 @@ python3 <skill_base_directory>/scripts/judge.py send --run "$R" --preview-id <id
 ```
 
 `preview` secret-scans a staging copy of the files it will send (named
-`file-<n>.txt`, removed after the scan) with the bundled
-`scripts/scan-secrets.sh`. It uses gitleaks 8.18.1+ when gitleaks is
+`file-<n>.txt`, with empty lines in front so that no scanner skips a file by
+its first bytes, and removed after the scan) with the bundled
+`scripts/scan-secrets.sh`. It uses gitleaks 8.27.0+ when gitleaks is
 installed, otherwise trufflehog 3.97.5+; an older scanner, or neither (a
 pattern-only fallback scan), gives not scanned. Never pass
 `--no-secret-scanner` or `--secret-scanner` without the user's approval;

@@ -71,6 +71,12 @@ ancestor passes with 0 findings.
 
 ## Known limits (documented, not fixed)
 
+Update 2026-12-28: the second point below (content skipped by its header) is
+fixed for text that is not compressed, and so is the same gap for files with an
+archive extension in their name. The script scans a padded copy of each
+file that gitleaks reports as skipped, and needs gitleaks 8.27.0 or later,
+the first version that reports them.
+
 Measured with gitleaks 8.30.1 and the bundled rules.
 
 - Now found (path skip removed): text in `.svg`, files with an image, font,

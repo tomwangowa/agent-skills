@@ -1,6 +1,6 @@
 # technical-decisions
 
-Version 0.2.5; codex CLI.
+Version 0.2.6; codex CLI.
 
 Included skills:
 

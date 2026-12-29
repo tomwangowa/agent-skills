@@ -194,14 +194,20 @@ scripts/scan-secrets.sh <target>
 before exposing the relevant content to AI when practical. What it scans:
 
 - The target's current files, including uncommitted ones and directories
-  outside any repository: `gitleaks dir` (`gitleaks detect --no-git` before
-  gitleaks 8.19), or `trufflehog filesystem`.
-- The git history as well, when the target is the root of a repository or
-  worktree that has commits, because an AI given the repository can read
-  deleted secrets with `git log -p`: `gitleaks git` (`gitleaks detect` before
-  8.19), or `trufflehog git`. A subdirectory or single file is scanned
-  without history. If `.git` exists but git cannot read it, the result is
-  exit `3`. The fallback pattern scan never reads history.
+  outside any repository: `gitleaks dir` or `trufflehog filesystem`.
+  gitleaks skips a file whose first bytes look like a document, a program or
+  an archive, and a file with an archive extension anywhere in its name
+  (`notes.zip.txt`). The script scans a padded copy of each such file as well
+  and prints how many there were.
+- The git history as well, when the target is a bare repository, or the root
+  of a repository or worktree that has commits, because an AI given the
+  repository can read deleted secrets with `git log -p`: `gitleaks git` or
+  `trufflehog git`. Your Git settings and variables such as `GIT_DIR` do not
+  change the result. gitleaks also covers merge commits and the latest stash;
+  trufflehog does not. gitleaks needs Git 2.31 or later for this, and a
+  repository with hundreds of commits can take a minute. A
+  subdirectory or single file is scanned without history. If git cannot read
+  the repository or fails during the scan, the result is exit `3`. The fallback pattern scan never reads history.
 - A target that is a symlink, to a file or a directory, is first resolved to
   its real path, and every scan reads that path. When the argument itself
   names a symlink (trailing slashes ignored), the script prints the real path
@@ -220,11 +226,11 @@ before exposing the relevant content to AI when practical. What it scans:
 trufflehog runs with `--no-verification`, so candidate secrets are not sent to
 their providers to be verified.
 
-Minimum scanner versions: gitleaks 8.18.1 (the first with
-`--ignore-gitleaks-allow`; 8.18.x uses the `detect` forms above) and
-trufflehog 3.97.5 (the first with `--no-ignore-tag`). The script checks each
-scanner's `--help` for that flag first. An older scanner does not run: the
-script prints the version it needs and gives exit `3`, never a pass.
+Minimum scanner versions: gitleaks 8.27.0 (the first that reports the files it
+skips) and trufflehog 3.97.5 (the first with `--no-ignore-tag`). The
+script checks for this first, gitleaks by a trial run and trufflehog by its
+`--help`. An older scanner does not scan the target: the script prints the
+version it needs and gives exit `3`, never a pass.
 
 Config files, inline comments and ignore files in the scanned content cannot
 hide its findings:
@@ -240,8 +246,7 @@ hide its findings:
   `Database.refactorlog`) and with the `gcp-api-key` rule's allowlist of
   example keys removed. Files with those names or extensions are no longer
   skipped by path. The rules stay at v8.30.1 whatever gitleaks version is
-  installed; gitleaks older than 8.21 ignores the per-rule allowlists in it
-  and may report more. If the file is missing or unreadable and you set no config, the
+  installed. If the file is missing or unreadable and you set no config, the
   script prints `NOT VERIFIED` and gives exit `3`; it does not fall back to
   gitleaks' built-in rules.
 - `gitleaks:allow` and `trufflehog:ignore` comments are ignored
@@ -260,17 +265,33 @@ that CI does not report.
 
 gitleaks now finds text in `.svg` files, text in files whose name has an
 image, font, Office, PDF or binary extension but whose content is text, text
-after a PNG or JPEG header, and secrets in files such as `src/bootstrap.js`.
+after a PNG or JPEG header, plain text behind a document, program or archive
+header such as `%PDF` or `{\rtf`, plain text in a file named like an archive,
+and secrets in files such as
+`src/bootstrap.js`.
+
+What trufflehog does not find when gitleaks is not installed: text that starts
+like a PDF, an image, a video, a program or an archive (16 of 26 kinds tried
+with 3.100.1). It does not report these files. The script does not scan them
+another way; it prints a note. In the history it misses a secret that was only
+in a merge commit or a stash, and prints no note about that. Prefer gitleaks.
 
 What gitleaks still does not find:
 
-- Content gitleaks detects from its header as binary or as a document,
-  whatever the file is named: PDF (`%PDF`), executables (PE, ELF, Mach-O),
-  OLE Office files (`.doc`, `.xls`), `.docx` and `.xlsx` (even with
-  `--max-archive-depth`), TrueType and OpenType fonts, SQLite databases, and
-  gzip and other archives. Archives are opened only with
-  `--max-archive-depth`, which this script does not set. trufflehog finds
-  the `.docx` case.
+- Compressed or encoded text inside a file: most PDF text, `.docx` and
+  `.xlsx`, and gzip and other archives. They are read as raw bytes and not
+  unpacked. trufflehog finds the `.docx` case.
+- A secret that lies exactly across the border between two of the blocks in
+  which gitleaks reads a large file.
+- UTF-16 text, which some Windows tools write. trufflehog finds it.
+- Commit messages and tag messages, which `git log` and `git show` display.
+- Content that is only in the staging area; `scan-staged-secrets.sh` covers it.
+- A commit hidden by `git replace`.
+- In the history: commits that no branch, tag or other ref reaches, such as
+  the ones an amend or a rebase left behind, and every stash but the latest.
+- A skipped file whose name holds a control character, a quote, a
+  backslash or an unusual space. The script cannot tell which file is meant,
+  so it gives exit `3`; rename the file and scan again.
 - Paths the kept path entries skip, whatever the content: `node_modules`,
   `bower_components`, Go `vendor/` module paths (`vendor/modules.txt`,
   `vendor/github.com/...` and the like), `vendor/bundle` and `vendor/ruby`,

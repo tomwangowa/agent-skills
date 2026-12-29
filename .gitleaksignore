@@ -30,3 +30,8 @@ c0b8ca9e19a1a08111ee25fae6299586bd45448a:plugins/codex/technical-decisions/.sour
 # name contains "secret".
 230bf53afa255f8236ac7f1f1ff3fb3185322a2d:plugins/claude/quality-gates/.source.json:generic-api-key:103
 230bf53afa255f8236ac7f1f1ff3fb3185322a2d:plugins/codex/quality-gates/.source.json:generic-api-key:103
+# Same false positive for the changed scan-secrets.sh hashes in commit 3a15a2f.
+3a15a2f491224a6e622d83dbbc3b27990cf8d67d:plugins/claude/quality-gates/.source.json:generic-api-key:102
+3a15a2f491224a6e622d83dbbc3b27990cf8d67d:plugins/codex/quality-gates/.source.json:generic-api-key:102
+3a15a2f491224a6e622d83dbbc3b27990cf8d67d:plugins/claude/technical-decisions/.source.json:generic-api-key:117
+3a15a2f491224a6e622d83dbbc3b27990cf8d67d:plugins/codex/technical-decisions/.source.json:generic-api-key:117

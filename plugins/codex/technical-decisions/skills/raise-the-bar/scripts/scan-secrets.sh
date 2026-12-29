@@ -112,15 +112,24 @@ TARGET="$RESOLVED"
 WORK="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$WORK"' EXIT
 
+# GIT_DIR and the like, set for example while a Git hook runs, would make git
+# read another repository than the target. Git itself lists these variables.
+if command -v git >/dev/null 2>&1; then
+  while IFS= read -r git_variable; do
+    if [[ -n "$git_variable" ]]; then unset "$git_variable"; fi
+  done < <(git rev-parse --local-env-vars)
+fi
+
 # History is scanned only when the target is the root of a repository with
-# commits: an AI given the repository can read deleted secrets with
+# commits, or a bare repository: an AI given the repository can read deleted secrets with
 # `git log -p`. `-e` also matches a worktree, whose .git is a file.
 #   none  — not a repository root; scan files only
 #   empty — repository without commits; nothing to scan
 #   scan  — scan files and history
-#   error — .git exists but git cannot read it; the scan is not complete
+#   error — a repository that git cannot read; the scan is not complete
 HISTORY="none"
-if [[ -d "$TARGET" && -e "$TARGET/.git" ]]; then
+if [[ -d "$TARGET" ]] && [[ -e "$TARGET/.git" \
+  || ( -f "$TARGET/HEAD" && -d "$TARGET/objects" && -d "$TARGET/refs" ) ]]; then
   if ! command -v git >/dev/null 2>&1; then
     HISTORY="error"
   elif ! newest_commit="$(git -C "$TARGET" rev-list -n1 --all 2>/dev/null)"; then
@@ -146,7 +155,7 @@ report_history_state() {
       echo "NOTE: repository has no commits; history scan skipped."
       ;;
     error)
-      echo "WARNING: $TARGET/.git exists but git cannot read its history."
+      echo "WARNING: $TARGET is a Git repository but git cannot read its history."
       record 0 1
       ;;
   esac
@@ -166,11 +175,20 @@ finish() {
   return "$EXIT_OK"
 }
 
+# Argument: report path. In the report about padded copies, the original name
+# is put back and the padding lines are taken off again.
 gitleaks_summary() {
-  local report="$1"
+  local report="$1" padding=0 names=/dev/null
+  if [[ "$report" == "$WORK/gitleaks-rescan.json" ]]; then
+    padding="$RESCAN_PADDING"
+    names="$WORK/rescan-names.json"
+  fi
   if command -v jq >/dev/null 2>&1; then
-    jq -r '
+    jq -r --argjson padding "$padding" --slurpfile names "$names" '
       .[]? |
+      (if $padding > 0 then
+        .File |= ($names[0][split("/")[0]] // .) | .StartLine -= $padding
+      else . end) |
       "- rule=\(.RuleID // "unknown") file=\(.File // "unknown") line=\(.StartLine // "?")"
       + (if (.Commit // "") != "" then " commit=\(.Commit[0:12])" else "" end)
       + " secret=[REDACTED]"
@@ -182,13 +200,27 @@ gitleaks_summary() {
 }
 
 # Runs one gitleaks scan. Arguments: label, report path, gitleaks arguments.
+# The log goes to GITLEAKS_LOG, not to a file: a file inside the target would
+# be scanned while the scan itself makes it grow. Lower levels can quote content,
+# so only the higher levels are shown.
+GITLEAKS_LOG=""
 gitleaks_scan() {
   local label="$1" report="$2"
   shift 2
   set +e
-  gitleaks "$@" --report-path "$report"
+  GITLEAKS_LOG="$(gitleaks "$@" --log-level trace --no-color --report-path "$report" 2>&1)"
   local rc=$?
   set -e
+  printf '%s\n' "$GITLEAKS_LOG" | grep -E '^[^ ]+ (INF|WRN|ERR|FTL) ' >&2 || true
+  # gitleaks exits 0 when the git command it runs fails; only the log tells. A
+  # count that cannot be made is not a zero.
+  local errors
+  errors="$(printf '%s\n' "$GITLEAKS_LOG" | grep -cE '^[^ ]+ (ERR|FTL) ' || true)"
+  if [[ "$rc" -eq 0 && "$errors" != 0 ]]; then
+    echo "WARNING ($label): gitleaks reported an error; see the log above."
+    record 0 1
+    return
+  fi
   case "$rc" in
     0)
       echo "PASS ($label): no secret findings."
@@ -207,6 +239,90 @@ gitleaks_scan() {
       ;;
   esac
 }
+
+# gitleaks skips two kinds of files without reading them, so plain text in them
+# passed: a file whose first bytes look like a document, a program or an archive
+# ("%PDF", "{\rtf"), and a file whose name holds an archive extension anywhere
+# ("notes.zip.txt"). It names both in its log. Each one is copied and the copies
+# are scanned. Newlines in front of the content hide its first bytes; the
+# deepest mark (a disc image) lies at byte 32769. A file that cannot be copied
+# is not cleared. Here-strings are avoided: bash writes them to a temporary
+# file, and with no room for it the list would be empty and read as a pass.
+# Runs in the directory that was scanned. Argument: the gitleaks arguments.
+RESCAN_PADDING=40000
+SKIPPED_TYPE=' DBG skipping binary file '
+SKIPPED_NAME=' skipping archive: '
+rescan_skipped() {
+  local line path name extension count=0
+  mkdir "$WORK/rescan"
+  printf '{' >"$WORK/rescan-names.json"
+  while IFS= read -r line; do
+    case "$line" in
+      *"$SKIPPED_TYPE"*" path="* | *"$SKIPPED_NAME"*" path="*) path="${line#* path=}" ;;
+      *) continue ;;
+    esac
+    # A name with a space or a non-ASCII character is printed in quotes. One
+    # with a control character or a quote is also escaped; it is not decoded.
+    if [[ "$path" == \"*\" ]]; then
+      path="${path#\"}"
+      path="${path%\"}"
+    fi
+    path="${path#./}"
+    count=$((count + 1))
+    # The copy gets a name without an archive extension. Some rules apply only
+    # to one kind of file, so the names they look for are kept.
+    name="${path##*/}"
+    extension="$(printf '%s' "${name##*.}" | tr '[:upper:]' '[:lower:]')"
+    case "$extension" in
+      php | tf | hcl | yml | yaml | p12 | pfx) name="content.$extension" ;;
+      config) name="nuget.config" ;;
+      *) name="content" ;;
+    esac
+    if [[ "$path" == *\\* || ! -f "./$path" ]] \
+      || ! mkdir "$WORK/rescan/$count" \
+      || ! { head -c "$RESCAN_PADDING" /dev/zero | tr '\0' '\n' && cat -- "./$path"; } >"$WORK/rescan/$count/$name"; then
+      echo "WARNING: gitleaks skipped this file and it could not be scanned another way: $path"
+      record 0 1
+    else
+      printf '"%s":"%s",' "$count" "$path" >>"$WORK/rescan-names.json" || true
+    fi
+  done < <(printf '%s\n' "$GITLEAKS_LOG")
+  if [[ "$count" -eq 0 ]]; then
+    return
+  fi
+  printf '"":""}' >>"$WORK/rescan-names.json" || true
+  echo "NOTE: gitleaks skipped $count file(s) by type or archive name; scanning padded copies of them."
+  cd -- "$WORK/rescan"
+  gitleaks_scan "skipped files" "$WORK/gitleaks-rescan.json" dir . "$@"
+  if [[ "$GITLEAKS_LOG" == *"$SKIPPED_TYPE"* || "$GITLEAKS_LOG" == *"$SKIPPED_NAME"* ]]; then
+    echo "WARNING: gitleaks skipped a padded copy too."
+    record 0 1
+  fi
+}
+
+# True when this gitleaks names the files it skips (8.27.0 or later).
+# Asked by a trial run, because a self-built gitleaks prints no version.
+reports_skipped_files() {
+  local log
+  mkdir "$WORK/probe"
+  printf '%%PDF-1.4\n' >"$WORK/probe/probe.txt"
+  printf 'x\n' >"$WORK/probe/probe.zip.txt"
+  log="$(cd "$WORK/probe" && env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML \
+    gitleaks dir . --no-banner --no-color --log-level trace --ignore-gitleaks-allow 2>&1 || true)"
+  [[ "$log" == *"$SKIPPED_TYPE"* && "$log" == *"$SKIPPED_NAME"* ]]
+}
+
+# How gitleaks calls `git log`. Without these options the settings of the user or
+# the repository change the output, and gitleaks then finds nothing in it
+# (color.ui, log.showRoot, diff.orderFile, textconv). A merge is compared with
+# its first parent: whatever it takes from another parent is scanned in the
+# commit that brought it. --text covers files that Git treats as binary, and
+# --no-renames files moved out of a path that is not scanned. A Git
+# older than 2.31 does not know --diff-merges; its error makes the result
+# incomplete.
+HISTORY_OPTIONS="--full-history --all --root --no-color --no-ext-diff --no-textconv --text --no-renames"
+HISTORY_OPTIONS+=" --diff-merges=first-parent -O/dev/null --pretty=medium --date=default --no-show-signature"
+HISTORY_OPTIONS+=" --src-prefix=a/ --dst-prefix=b/ --no-relative --submodule=short"
 
 run_gitleaks() {
   echo "[scanner] gitleaks"
@@ -254,26 +370,15 @@ run_gitleaks() {
     args+=(--config "$rules")
   fi
 
-  # `gitleaks dir` and `gitleaks git` exist from 8.19; older versions use
-  # `detect --no-git` for files and `detect` for history.
-  # The help text is captured first: piping it into `grep -q` under pipefail
-  # fails at random when grep exits before gitleaks has finished writing.
-  local help modern=0
-  help="$(gitleaks --help 2>&1 || true)"
-
-  # --ignore-gitleaks-allow exists from gitleaks 8.18.1. An older gitleaks
-  # lets a `gitleaks:allow` comment hide a line, and 8.0.0-8.0.4 exit 0 on an
-  # unknown flag without scanning, which would read as a pass. The version is
-  # checked here so none of them runs.
-  if ! grep -q -- 'ignore-gitleaks-allow' <<<"$help"; then
-    echo "ERROR: this gitleaks cannot ignore gitleaks:allow comments; it needs version 8.18.1 or later."
-    echo "Upgrade gitleaks, or remove it so that trufflehog 3.97.5 or later is used."
+  # An older gitleaks skips files without a word, so its pass would not
+  # say what was left out. (Before 8.18.1 it also has no
+  # --ignore-gitleaks-allow, and 8.0.0-8.0.4 exit 0 on an unknown flag without
+  # scanning.) None of them runs on the target.
+  if ! reports_skipped_files; then
+    echo "ERROR: this gitleaks does not report the files it skips; it needs version 8.27.0 or later."
+    echo "Upgrade gitleaks, for example: brew upgrade gitleaks"
     echo "NOT VERIFIED: the gitleaks scan did not run."
     return "$EXIT_ERROR"
-  fi
-
-  if grep -qE '^[[:space:]]+dir[[:space:]]' <<<"$help"; then
-    modern=1
   fi
 
   # Scan from inside the target: its directory, or the parent of a single file.
@@ -294,19 +399,12 @@ run_gitleaks() {
     echo "NOT VERIFIED: the gitleaks scan did not run."
     return "$EXIT_ERROR"
   fi
-  if [[ "$modern" -eq 1 ]]; then
-    gitleaks_scan "files" "$WORK/gitleaks-files.json" dir "$scan_path" "${args[@]}"
-  else
-    gitleaks_scan "files" "$WORK/gitleaks-files.json" detect --no-git --source "$scan_path" "${args[@]}"
-  fi
+  gitleaks_scan "files" "$WORK/gitleaks-files.json" dir "$scan_path" "${args[@]}"
+  rescan_skipped "${args[@]}"
   popd >/dev/null
 
   if [[ "$HISTORY" == "scan" ]]; then
-    if [[ "$modern" -eq 1 ]]; then
-      gitleaks_scan "history" "$WORK/gitleaks-history.json" git "$TARGET" "${args[@]}"
-    else
-      gitleaks_scan "history" "$WORK/gitleaks-history.json" detect --source "$TARGET" "${args[@]}"
-    fi
+    gitleaks_scan "history" "$WORK/gitleaks-history.json" git "$TARGET" "${args[@]}" --log-opts "$HISTORY_OPTIONS"
   fi
   report_history_state
 
@@ -372,7 +470,7 @@ run_trufflehog() {
   help="$(trufflehog --help 2>&1 || true)"
   if ! grep -q -- 'no-ignore-tag' <<<"$help"; then
     echo "ERROR: this trufflehog cannot ignore trufflehog:ignore comments; it needs version 3.97.5 or later."
-    echo "Upgrade trufflehog, or install gitleaks 8.18.1 or later."
+    echo "Upgrade trufflehog, or install gitleaks 8.27.0 or later."
     echo "NOT VERIFIED: the trufflehog scan did not run."
     return "$EXIT_ERROR"
   fi
@@ -382,9 +480,15 @@ run_trufflehog() {
   if [[ "$HISTORY" == "scan" ]]; then
     local repo
     repo="$(cd "$TARGET" && pwd)"
-    trufflehog_scan "history" "$WORK/trufflehog-history.jsonl" git "file://$repo"
+    if [[ -e "$TARGET/.git" ]]; then
+      trufflehog_scan "history" "$WORK/trufflehog-history.jsonl" git "file://$repo"
+    else
+      trufflehog_scan "history" "$WORK/trufflehog-history.jsonl" git "file://$repo" --bare
+    fi
   fi
   report_history_state
+  echo "NOTE: trufflehog does not say which files it skips. Text that starts like a PDF, an image, a"
+  echo "program or an archive is not scanned. gitleaks 8.27.0 or later covers these files."
 
   finish trufflehog
 }

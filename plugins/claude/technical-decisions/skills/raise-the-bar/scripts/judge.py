@@ -52,6 +52,9 @@ DETECT_VERSION_TIMEOUT = 10
 RUNTIMES = ('claude', 'codex')
 BLOCKED_AGENT = 'gemini'
 SCAN_TIMEOUT = 300
+# Newlines written before each file in the scan copy. Scanners skip a file whose first bytes look
+# like a PDF, a program or an archive; the deepest such mark lies at byte 32769 (a disc image).
+SCAN_PADDING = 40_000
 DEFAULT_SCANNER = Path(__file__).resolve().parent / 'scan-secrets.sh'
 FALLBACK_MARKER = '[scanner] fallback pattern scan'
 PROMPT_NAME = 'PROMPT.md'
@@ -656,6 +659,7 @@ def _scan(scanner: Path | None, run_dir: Path,
     file-<n>.txt to a scan-* directory beside the send directory (the judge never sees it), and the
     scanner runs there on '.': copies keep their source extension, and gitleaks' path allowlists skip
     some names and paths (such as */node_modules/*), so scanning the send directory could pass a secret.
+    Each copy starts with SCAN_PADDING newlines, which are taken off the reported line numbers.
     The staging directory is always removed.
     """
     if scanner is None:
@@ -664,7 +668,7 @@ def _scan(scanner: Path | None, run_dir: Path,
     try:
         staging = Path(tempfile.mkdtemp(prefix='scan-', dir=run_dir))
         for n, (_, data, _) in enumerate(staged, 1):
-            _write_new(staging / f'file-{n}.txt', data)
+            _write_new(staging / f'file-{n}.txt', b'\n' * SCAN_PADDING + data)
         proc = subprocess.run(['bash', str(Path(scanner).absolute()), '.'], cwd=staging,
                               capture_output=True, text=True, encoding='utf-8', errors='replace',
                               stdin=subprocess.DEVNULL, timeout=SCAN_TIMEOUT)
@@ -683,8 +687,9 @@ def _scan(scanner: Path | None, run_dir: Path,
     if proc.returncode == 2:
         names = '; '.join(f'file-{n}.txt is {name} ({source if source is not None else "generated"})'
                           for n, (name, _, source) in enumerate(staged, 1))
+        report = re.sub(r'\bline=(\d+)', lambda m: f'line={max(int(m[1]) - SCAN_PADDING, 1)}', proc.stdout)
         raise JudgeError(f'secret scan found potential secrets, nothing was sent. '
-                         f'Scanner: {proc.stdout.strip()[:2000]} Scanned files: {names}', EXIT_SECRET)
+                         f'Scanner: {report.strip()[:2000]} Scanned files: {names}', EXIT_SECRET)
     return False, (f'not scanned: secret scanner exited {proc.returncode}: '
                    f'{_summary(proc.stdout or proc.stderr)}')
 

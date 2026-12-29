@@ -2,15 +2,15 @@
   "files": {
     ".codex-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "24590854b3b5a7f066b74a6da6ccf67e873882e77304d8ba21e2456e1b6757e0"
+      "sha256": "bbd73e265bd98c19083e3af309612048cf2479cbaaab189c5825eebd20500ea6"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "955f638ec93b3fb0e524c718803b208b0fbcbf1d824345ef29f552969be7e9e0"
+      "sha256": "b1a4275066f3fb67bc2a528b1b667975b2ed0d8abd7c8ebbf9bb6def050f08dd"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "86e8e06096c3740e82615700ffc00e0ae782f7cb81594885daa249c15cde8788"
+      "sha256": "a537422ad01137318945eaf5ea573e0160cb80caece8050a0dc2d729dc095643"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -110,7 +110,7 @@
     },
     "skills/raise-the-bar/SKILL.md": {
       "mode": 420,
-      "sha256": "676b02483602f512ac3b6ddf476f190136d999da8843d07b92a81582163221ba"
+      "sha256": "cb7ffd8193db74ab626988345a21a6cdfc9b94da1d32b0708df52609508fd321"
     },
     "skills/raise-the-bar/agents/openai.yaml": {
       "mode": 420,
@@ -122,11 +122,11 @@
     },
     "skills/raise-the-bar/scripts/judge.py": {
       "mode": 420,
-      "sha256": "99291042c84dd2929b3b9cd77b99e24dae3ffc0c88b9e9561aaf4ee3ba59de27"
+      "sha256": "4dcd2ae385b5f92992d4d236c9df2d1062f86479610ef6ad67e04b574285f40a"
     },
     "skills/raise-the-bar/scripts/scan-secrets.sh": {
       "mode": 493,
-      "sha256": "7067be66a8faaf78ec21c0342a4d0ba9c0bb0929de7f59cd4fb9ea5bf1b09968"
+      "sha256": "7c14ff6af790c220fdb421ad0960dbf9581ffc8695453a2851e82efc5e0a62ca"
     },
     "skills/research-cross-validator/SKILL.md": {
       "mode": 420,
