@@ -189,6 +189,30 @@ You don't need to run the full pipeline every time. Each skill works independent
 
 ---
 
+## About Team Tasks
+
+One AI that plans, writes and reviews its own work misses its own blind spots. `team-task` gets a second and a third opinion on one task, without copying text between tools by hand:
+
+| Role | Who | What it does |
+|------|-----|--------------|
+| Lead | Claude Code | Runs the task and is the only one that edits files |
+| Second opinion | Codex | Proposes, debates the plan once, reviews the code for at most two rounds |
+| Extra idea | omp, a command-line tool that lets you choose the model | Proposes once |
+
+- **You decide.** You approve the brief, which lists the data to be sent, the models and the number of calls, and later the plan. A task makes at most 5 outside calls, plus any retry you agree to. It never commits by itself.
+- **Your data.** The other AIs get a copy of the project that was scanned for secrets, without `.env` files and the paths you exclude. A secret scan does not recognize personal or customer data, so exclude those paths yourself, and check that your company allows the code to go to these services.
+- **Missing tools.** If Codex or omp is not installed, a new Claude subagent takes its place, and the report says so.
+
+It is experimental and runs only when you type it, on your task's own branch:
+
+```text
+/quality-gates:team-task <what you want done>
+```
+
+It needs the `quality-gates` package 0.3.0 or later and is available in Claude Code only. Use it for changes with several possible approaches, or changes that involve logic or security; it is not worth it for a typo. See the [usage guide](docs/plugins/usage-examples-en.md) for the first-time setup.
+
+---
+
 ## About Superpowers Plugin Skills
 
 Superpowers plugin skills (writing-plans, executing-plans, systematic-debugging, TDD, etc.) are loaded from the [superpowers](https://github.com/obra/superpowers) plugin. They appear as `superpowers:skill-name` in your session (e.g., `superpowers:writing-plans`, `superpowers:systematic-debugging`). No local copies or symlinks needed.
@@ -320,6 +344,9 @@ Activity records can be used with `work-log-analyzer` for cross-project and cros
 |-------|-------------|
 | code-review-gemini | Deprecated migration reference; not a supported review path |
 | code-review-claude | No external dependencies |
+| team-task | Claude Code on macOS or Linux, Git, Python 3, and gitleaks 8.27.0+ or trufflehog 3.97.5+; Codex CLI and omp are recommended |
+| secure-ai-development-gate | gitleaks 8.27.0+ (recommended; Git 2.31+ for the history scan) or trufflehog 3.97.5+; with neither, only common patterns are checked |
+| raise-the-bar | Python 3 and a judge CLI (Codex, omp or Claude Code); the same scanners check what is sent |
 | code-story-teller | Git |
 | pr-review-assistant | [GitHub CLI](https://cli.github.com/), Git |
 | ui-design-analyzer | No external dependencies (uses Claude's native multimodal capabilities) |
@@ -388,6 +415,7 @@ skill-name/
 |-------|-------------|-----------|
 | `command not found: gemini` | Gemini CLI not installed | `npm install -g @google/gemini-cli` |
 | `GEMINI_API_KEY not set` | API key not configured | `export GEMINI_API_KEY="..."` |
+| `this gitleaks does not report the files it skips` | gitleaks is older than 8.27.0 | `brew upgrade gitleaks` |
 | `No staged changes` | No staged files | `git add <files>` |
 | `permission denied` | Script lacks execute permission | `chmod +x *.sh` |
 | `429 Resource exhausted` | API quota depleted | Wait for reset or upgrade plan |
