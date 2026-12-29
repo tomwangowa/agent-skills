@@ -86,7 +86,7 @@
       "technical-proposal-review",
       "ui-design-analyzer"
     ],
-    "version": "0.2.5"
+    "version": "0.2.6"
   },
   "resources": {
     "assumption-extractor/SKILL.md": "baded6842af910b0abbef9692dc2eb16a5a41dd507af02e963cabbc168449080",
@@ -110,11 +110,11 @@
     "docs/plugins/team-instructions.md": "ae64c5535cbbefc4157477330eb2fff15e9185ac30f980a7913a3a6b96abd1a0",
     "micro-poc-validator/SKILL.md": "efe88a633ef73cc84468a5486c1e65fc685034377fbb824177da9396482e89f2",
     "narrative-auditor/SKILL.md": "657304779ad551a93b3100c838e82d48af1867bc58a201f209dd7de73a69864e",
-    "raise-the-bar/SKILL.md": "676b02483602f512ac3b6ddf476f190136d999da8843d07b92a81582163221ba",
+    "raise-the-bar/SKILL.md": "cb7ffd8193db74ab626988345a21a6cdfc9b94da1d32b0708df52609508fd321",
     "raise-the-bar/agents/openai.yaml": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
     "raise-the-bar/scripts/gitleaks-rules.toml": "3e438f0293dc1f652021d960d31a7ff4d97f738f1cc1f500fa463e925efd67cf",
-    "raise-the-bar/scripts/judge.py": "99291042c84dd2929b3b9cd77b99e24dae3ffc0c88b9e9561aaf4ee3ba59de27",
-    "raise-the-bar/scripts/scan-secrets.sh": "7067be66a8faaf78ec21c0342a4d0ba9c0bb0929de7f59cd4fb9ea5bf1b09968",
+    "raise-the-bar/scripts/judge.py": "4dcd2ae385b5f92992d4d236c9df2d1062f86479610ef6ad67e04b574285f40a",
+    "raise-the-bar/scripts/scan-secrets.sh": "7c14ff6af790c220fdb421ad0960dbf9581ffc8695453a2851e82efc5e0a62ca",
     "research-cross-validator/SKILL.md": "681f2708a6ff55a9c69a0d462532a17c5139962fa1045978d424f02f9b292222",
     "research-synthesis/SKILL.md": "2bca1e8fdf21e754d7e1a1ac3ed5fd4c70960916062ab616c7435ccd99a84ae4",
     "role-orchestrator/SKILL.md": "6337b046ad35d803c51b276e94f43b545c94cb9afea3f9ac53e204fd8e294c81",

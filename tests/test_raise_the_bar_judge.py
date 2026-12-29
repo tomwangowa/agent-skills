@@ -814,7 +814,8 @@ class PreviewSend(Base):
         self.assertTrue(staging.name.startswith('scan-'), staging.name)
         self.assertEqual([f['name'] for f in result['files']],
                          ['PROMPT.md', 'schema.json', 'rubric.md', 'artifact-1.txt', 'artifact-2.svg'])
-        expected = {f'file-{n}.txt': self.judge.sha256_file(workdir / record['name'])
+        padding = b'\n' * self.judge.SCAN_PADDING
+        expected = {f'file-{n}.txt': hashlib.sha256(padding + (workdir / record['name']).read_bytes()).hexdigest()
                     for n, record in enumerate(result['files'], 1)}
         self.assertEqual(seen['files'], expected)
         self.assertFalse(staging.exists())
@@ -854,6 +855,22 @@ class PreviewSend(Base):
         self.assertCleanError(result, code=5)
         self.assertNotIn(token, result.stdout + result.stderr)
         self.assertEqual(self.run_calls(), [])
+
+    def test_file_that_starts_like_a_document_is_scanned(self):
+        token = 'ghp_' + ''.join(secrets.choice(string.ascii_letters + string.digits) for _ in range(36))
+        self.artifact.write_text(f'%PDF-1.4\ngithub_token = {token}\n')
+        for name, real in (('gitleaks', GITLEAKS), ('trufflehog', shutil.which('trufflehog'))):
+            if not real:
+                continue
+            with self.subTest(scanner=name):
+                (self.bin / name).symlink_to(real)
+                result = self.cli_preview('--secret-scanner', str(self.judge.DEFAULT_SCANNER),
+                                          env={**os.environ, 'PATH': f'{self.bin}:{SYSTEM_PATH}'})
+                (self.bin / name).unlink()
+                self.assertCleanError(result, code=5)
+                self.assertNotIn(token, result.stdout + result.stderr)
+                if name == 'gitleaks' and shutil.which('jq', path=SYSTEM_PATH):
+                    self.assertIn(' line=2 ', result.stderr)
 
     @unittest.skipUnless(GITLEAKS, 'gitleaks is not installed')
     def test_real_gitleaks_hit_in_svg_artifact_refuses(self):

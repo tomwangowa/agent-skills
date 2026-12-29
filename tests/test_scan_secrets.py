@@ -29,26 +29,25 @@ GITLEAKS_FLAGS = ('--redact', '--ignore-gitleaks-allow', '--config', '--gitleaks
 TRUFFLEHOG_FLAGS = ('--no-verification', '--no-ignore-tag')
 
 # A scanner stub. It logs its arguments and answers `--help` with the lines
-# the script looks for: gitleaks subcommands, the gitleaks flag
-# --ignore-gitleaks-allow and the trufflehog flag --no-ignore-tag.
-# STUB_NO_DIR / STUB_NO_IGNORE_ALLOW / STUB_NO_IGNORE_TAG leave them out, as
-# older versions do.
+# the script looks for: the trufflehog flag --no-ignore-tag, which
+# STUB_NO_IGNORE_TAG leaves out, as older versions do.
+# In the script's own probe folder it answers like gitleaks 8.27 or later,
+# which reports each file it skips by type; STUB_OLD makes it silent, or
+# silent about archive names only when it is "archive". Probe
+# runs are not logged. STUB_SKIPPED is reported as skipped in the target.
 # Every scan call also appends the directory it ran in to "$STUB_LOG.cwd" and
 # its GITLEAKS_CONFIG value to "$STUB_LOG.env".
 # STUB_RC / STUB_OUTPUT apply to every scan; STUB_RC_GIT / STUB_OUTPUT_GIT,
 # when set, replace them for the `git` subcommand (the history scan).
 STUB = """#!/bin/sh
+archive() { printf '1:00AM TRC skipping archive: exceeds max archive depth max_archive_depth=0 path=%s\\n' "$1" >&2; }
+skipped() { printf '1:00AM DBG skipping binary file mime_type=application/pdf path=%s\\n' "$1" >&2; }
+case "$PWD" in
+  */probe) if [ -z "$STUB_OLD" ]; then skipped probe.txt; archive probe.zip.txt; fi
+    if [ "$STUB_OLD" = "archive" ]; then skipped probe.txt; fi; exit 0 ;;
+esac
 printf '%s\\n' "$*" >> "$STUB_LOG"
 if [ "$1" = "--help" ]; then
-  printf 'Available Commands:\\n'
-  if [ -z "$STUB_NO_DIR" ]; then
-    printf '  dir         scan directories or files\\n'
-    printf '  git         scan git repositories\\n'
-  fi
-  printf '  detect      detect secrets in code\\n'
-  if [ -z "$STUB_NO_IGNORE_ALLOW" ]; then
-    printf '      --ignore-gitleaks-allow         ignore gitleaks:allow comments\\n'
-  fi
   if [ -z "$STUB_NO_IGNORE_TAG" ]; then
     printf "      --[no-]no-ignore-tag  Report results even if the line has a 'trufflehog:ignore' comment.\\n"
   fi
@@ -62,6 +61,10 @@ if [ "$1" = "git" ]; then
   if [ -n "$STUB_RC_GIT" ]; then rc="$STUB_RC_GIT"; fi
   if [ -n "$STUB_OUTPUT_GIT" ]; then out="$STUB_OUTPUT_GIT"; fi
 fi
+case "$PWD" in
+  */rescan) rc="${STUB_RC_RESCAN:-0}"; if [ -n "$STUB_RESCAN_SKIPS" ]; then skipped 1/x; fi ;;
+  *) if [ -n "$STUB_SKIPPED" ] && [ "$1" = "dir" ]; then skipped "$STUB_SKIPPED"; fi ;;
+esac
 if [ -n "$out" ]; then printf '%s\\n' "$out"; fi
 exit "$rc"
 """
@@ -312,37 +315,43 @@ class ScanSecretsTest(unittest.TestCase):
         (cwd,) = self.scan_cwds()
         self.assert_cwd(cwd, target.parent)
 
-    def test_old_gitleaks_uses_detect(self):
+    def test_old_gitleaks_is_an_error(self):
+        # gitleaks before 8.27.0 skips files by type without a word, so a pass
+        # from it would not say what was left out.
         self.stub('gitleaks')
         target = self.git_repo_with_uncommitted()
-        self.assert_rc(self.run_script(target, STUB_NO_DIR='1'), 0)
-        files, history = self.scan_calls()
-        self.assertEqual(files[0], 'detect')
-        self.assertIn('--no-git', files)
-        self.assertEqual(history[0], 'detect')
-        self.assertNotIn('--no-git', history)
-        self.assertEqual(files[files.index('--source') + 1], '.')
-        self.assertEqual(history[history.index('--source') + 1], str(target.resolve()))
-        files_cwd, _ = self.scan_cwds()
-        self.assert_cwd(files_cwd, target)
-        for call in (files, history):
-            for flag in GITLEAKS_FLAGS:
-                self.assertIn(flag, call)
-
-    def test_gitleaks_without_ignore_gitleaks_allow_is_an_error(self):
-        # gitleaks before 8.18.1 has no --ignore-gitleaks-allow, so a
-        # gitleaks:allow comment would hide a line. 8.0.0-8.0.4 also exit 0 on
-        # an unknown flag without scanning, so the script must not run them.
-        self.stub('gitleaks')
-        target = self.plain_dir()
-        for no_dir in ('', '1'):
-            with self.subTest(no_dir=no_dir):
-                self.log.unlink(missing_ok=True)
-                result = self.run_script(target, STUB_NO_IGNORE_ALLOW='1', STUB_NO_DIR=no_dir)
+        for old in ('1', 'archive'):
+            with self.subTest(old=old):
+                result = self.run_script(target, STUB_OLD=old)
                 self.assert_rc(result, 3)
-                self.assertIn('8.18.1', result.stdout)
+                self.assertIn('8.27.0', result.stdout)
+                self.assertIn('NOT VERIFIED', result.stdout)
                 self.assertNotIn('PASS', result.stdout)
                 self.assertEqual(self.scan_calls(), [])
+
+    def test_gitleaks_rescans_skipped_files(self):
+        self.stub('gitleaks')
+        target = self.plain_dir()
+        for rescan_rc, expected in (('0', 0), ('1', 2), ('126', 3)):
+            with self.subTest(rescan=rescan_rc):
+                self.log.unlink(missing_ok=True)
+                result = self.run_script(target, STUB_SKIPPED='config.txt', STUB_RC_RESCAN=rescan_rc)
+                self.assert_rc(result, expected)
+                self.assertEqual([c[:2] for c in self.scan_calls()], [['dir', '.'], ['dir', '.']])
+                for flag in GITLEAKS_FLAGS:
+                    self.assertIn(flag, self.scan_calls()[1])
+
+    def test_file_that_cannot_be_rescanned_is_an_error(self):
+        self.stub('gitleaks')
+        target = self.plain_dir()
+        # A clean file named like the escaped form must not stand in for the real one.
+        (target / r'new\nline.txt').write_text('clean\n')
+        for name, more in (('gone.txt', {}), (r'"new\nline.txt"', {}),
+                           ('config.txt', {'STUB_RESCAN_SKIPS': '1'})):
+            with self.subTest(name=name):
+                result = self.run_script(target, STUB_SKIPPED=name, **more)
+                self.assert_rc(result, 3)
+                self.assertIn('NOT VERIFIED', result.stdout)
 
     def test_gitleaks_user_config_env_is_respected(self):
         self.stub('gitleaks')
@@ -830,6 +839,93 @@ class ScanSecretsTest(unittest.TestCase):
             with self.subTest(target=target.name):
                 self.assert_blocked_without_leaking(target, token)
 
+    def test_real_gitleaks_finds_secret_in_content_it_takes_for_a_binary(self):
+        self.link('gitleaks')
+        token = fake_github_token()
+        heads = {'rtf': b'{\\rtf1', 'pdf': b'%PDF-1.4', 'ps': b'%!PS-Adobe', 'mz': b'MZ', 'elf': b'\x7fELF',
+                 'zip': b'PK\x03\x04', 'gz': b'\x1f\x8b\x08', 'tar': b'a' * 257 + b'ustar',
+                 'iso': b'a' * 32769 + b'CD001'}
+        for name, head in heads.items():
+            target = self.tmp / f'typed {name}'
+            (target / '資料').mkdir(parents=True)
+            path = target / '資料' / 'my notes.txt'
+            path.write_bytes(head + f'\ngithub_token = {token}\n'.encode())
+            for chosen in (target, path):
+                with self.subTest(head=name, target=chosen.name):
+                    result = self.run_script(chosen)
+                    self.assert_rc(result, 2)
+                    self.assertNotIn(token, result.stdout + result.stderr)
+                    if shutil.which('jq', path=SYSTEM_PATH):
+                        self.assertRegex(result.stdout, r'file=(資料/)?my notes\.txt line=2 ')
+
+    def test_real_gitleaks_finds_secret_in_file_named_like_an_archive(self):
+        self.link('gitleaks')
+        token = fake_github_token()
+        names = ('a.tar', 'a.zip', 'a.gz', 'a.7z', 'a.rar', 'a.tar.gz', 'a.bz2', 'a.xz', 'a.zst',
+                 'notes.zip.txt', 'config.sz.json', 'B.ZIP.yaml', 'my notes.br')
+        for name in names:
+            target = self.tmp / f'dir {name}'
+            (target / 'sub').mkdir(parents=True)
+            (target / 'sub' / name).write_text(f'x\ngithub_token = {token}\n')
+            with self.subTest(name=name):
+                result = self.run_script(target)
+                self.assert_rc(result, 2)
+                self.assertNotIn(token, result.stdout + result.stderr)
+                if shutil.which('jq', path=SYSTEM_PATH):
+                    self.assertIn(f'file=sub/{name} line=2 ', result.stdout)
+
+    def test_archive_name_does_not_switch_off_rules_for_a_file_type(self):
+        self.link('gitleaks')
+        target = self.tmp / 'typed'
+        target.mkdir()
+        value = ''.join(secrets.choice(string.ascii_letters + string.digits) for _ in range(40))
+        content = f'administrator_login_password = "{value[:18]}"\n'
+        (target / 'plain.tf').write_text(content)
+        if not shutil.which('jq', path=SYSTEM_PATH):
+            self.skipTest('jq is needed to see the rule names')
+        for name in ('plain.tf', 'backup.zip.tf'):
+            next(target.iterdir()).rename(target / name)
+            result = self.run_script(target)
+            self.assert_rc(result, 2)
+            self.assertIn(f'rule=hashicorp-tf-password file={name} ', result.stdout)
+
+    def test_no_room_for_temporary_files_is_not_a_pass(self):
+        # bash writes <<< to a temporary file; when that failed, the list of
+        # skipped files was lost and the result was PASS.
+        self.link('gitleaks')
+        target = self.tmp / 'many'
+        target.mkdir()
+        for number in range(250):
+            (target / f'document-with-a-long-name-{number:04}.txt').write_bytes(
+                b'%PDF-1.4\n' + f'github_token = {fake_github_token()}\n'.encode())
+        env = {'PATH': f'{self.bin}:{SYSTEM_PATH}', 'HOME': str(self.tmp), **GIT_ENV}
+        result = subprocess.run(['bash', '-c', 'trap "" XFSZ; ulimit -f 8; exec bash "$0" "$1"', str(SCRIPT), str(target)],
+                                env=env, capture_output=True, text=True, timeout=180)
+        self.assertIn(result.returncode, (2, 3), result.stdout[-800:])
+
+    def test_trufflehog_pass_names_what_it_skips(self):
+        self.stub('trufflehog')
+        result = self.run_script(self.plain_dir())
+        self.assert_rc(result, 0)
+        self.assertIn('NOTE: trufflehog', result.stdout)
+
+    def test_real_gitleaks_passes_clean_document(self):
+        self.link('gitleaks')
+        target = self.plain_dir()
+        (target / 'a.pdf').write_bytes(b'%PDF-1.4\n\x00\xff clean\n')
+        result = self.run_script(target)
+        self.assert_rc(result, 0)
+        self.assertIn('1 file', result.stdout)
+
+    def test_real_gitleaks_scans_a_target_that_holds_the_temp_folder(self):
+        # A log file inside the target would be scanned while it grows.
+        self.link('gitleaks')
+        target = self.plain_dir()
+        (target / 'a.pdf').write_bytes(b'%PDF-1.4\nclean\n')
+        (target / 'tmp').mkdir()
+        self.assert_rc(self.run_script(target, TMPDIR=str(target / 'tmp')), 0)
+        self.assertEqual(list((target / 'tmp').iterdir()), [])
+
     def test_real_gitleaks_finds_secret_in_single_svg_file(self):
         self.link('gitleaks')
         token = fake_github_token()
@@ -880,6 +976,143 @@ class ScanSecretsTest(unittest.TestCase):
         target.mkdir(parents=True)
         (target / 'config.txt').write_text(f'github_token = {token}\n')
         self.assert_blocked_without_leaking(target, token)
+
+    def history_env(self):
+        """An environment with its own global Git config, and a git command that uses it."""
+        env = {'PATH': f'{self.bin}:{SYSTEM_PATH}', 'HOME': str(self.tmp / 'home'), 'GIT_CONFIG_NOSYSTEM': '1',
+               'GIT_AUTHOR_NAME': 't', 'GIT_AUTHOR_EMAIL': 't@t', 'GIT_COMMITTER_NAME': 't', 'GIT_COMMITTER_EMAIL': 't@t'}
+        (self.tmp / 'home').mkdir(exist_ok=True)
+
+        def git(repo, *args):
+            return subprocess.run(['git', '-C', str(repo), *args], env=env, check=True,
+                                  capture_output=True, text=True).stdout.strip()
+        return env, git
+
+    def deleted_secret_repo(self, git, name, attributes=''):
+        repo = self.tmp / name
+        repo.mkdir()
+        git(repo, 'init', '-q')
+        (repo / '.gitattributes').write_text(attributes)
+        (repo / 's.txt').write_text(f'github_token = {fake_github_token()}\n')
+        git(repo, 'add', '-A')
+        git(repo, 'commit', '-qm', 'one')
+        git(repo, 'rm', '-q', 's.txt')
+        (repo / 'other.txt').write_text('x\n')
+        git(repo, 'add', '-A')
+        git(repo, 'commit', '-qm', 'two')
+        return repo
+
+    def scan_with(self, env, target):
+        return subprocess.run(['bash', str(SCRIPT), str(target)], env=env, capture_output=True, text=True, timeout=60)
+
+    def test_real_gitleaks_history_ignores_git_settings(self):
+        self.link('gitleaks')
+        settings = (('color.ui', 'always'), ('color.diff', 'always'), ('log.showRoot', 'false'),
+                    ('diff.orderFile', '/does/not/exist'), ('diff.x.textconv', 'true'), ('diff.noprefix', 'true'),
+                    ('format.pretty', 'oneline'), ('log.diffMerges', 'off'), ('diff.external', 'true'))
+        env, git = self.history_env()
+        repo = self.deleted_secret_repo(git, 'settings', '*.txt diff=x\n')
+        for key, value in settings:
+            with self.subTest(setting=key):
+                git(repo, 'config', '--global', key, value)
+                self.assert_rc(self.scan_with(env, repo), 2)
+                git(repo, 'config', '--global', '--unset', key)
+
+    def test_real_gitleaks_history_git_failure_is_an_error(self):
+        self.link('gitleaks')
+        env, git = self.history_env()
+        repo = self.deleted_secret_repo(git, 'missing')
+        blob = git(repo, 'rev-parse', 'HEAD~1:s.txt')
+        (repo / '.git' / 'objects' / blob[:2] / blob[2:]).unlink()
+        result = self.scan_with(env, repo)
+        self.assert_rc(result, 3)
+        self.assertIn('NOT VERIFIED', result.stdout)
+        self.assertNotIn('PASS (history)', result.stdout)
+
+    def test_real_gitleaks_scans_the_target_whatever_git_dir_says(self):
+        self.link('gitleaks')
+        env, git = self.history_env()
+        repo = self.deleted_secret_repo(git, 'target')
+        other = self.tmp / 'other'
+        other.mkdir()
+        git(other, 'init', '-q')
+        git(other, 'commit', '-q', '--allow-empty', '-m', 'x')
+        self.assert_rc(self.scan_with({**env, 'GIT_DIR': str(other / '.git'), 'GIT_WORK_TREE': str(other)}, repo), 2)
+
+    def test_real_gitleaks_finds_secret_in_merge_stash_and_binary_history(self):
+        self.link('gitleaks')
+        env, git = self.history_env()
+
+        def merge(repo):
+            git(repo, 'checkout', '-qb', 'side')
+            git(repo, 'commit', '-q', '--allow-empty', '-m', 'side')
+            git(repo, 'checkout', '-q', '-')
+            git(repo, 'commit', '-q', '--allow-empty', '-m', 'main')
+            git(repo, 'merge', '-q', '--no-ff', '--no-commit', 'side')
+            (repo / 's.txt').write_text(f'github_token = {fake_github_token()}\n')
+            git(repo, 'add', '-A')
+            git(repo, 'commit', '-qm', 'merge')
+            git(repo, 'rm', '-q', 's.txt')
+            git(repo, 'commit', '-qm', 'remove')
+
+        def stash(repo):
+            (repo / 'a.txt').write_text(f'github_token = {fake_github_token()}\n')
+            git(repo, 'stash')
+
+        def stash_untracked(repo):
+            (repo / 'new.txt').write_text(f'github_token = {fake_github_token()}\n')
+            git(repo, 'stash', '-u')
+
+        def binary(repo):
+            (repo / 'b.dat').write_bytes(b'\0\1\2\n' + f'github_token = {fake_github_token()}\n'.encode())
+            git(repo, 'add', '-A')
+            git(repo, 'commit', '-qm', 'add')
+            git(repo, 'rm', '-q', 'b.dat')
+            git(repo, 'commit', '-qm', 'remove')
+
+        for make in (merge, stash, stash_untracked, binary):
+            repo = self.tmp / f'repo-{make.__name__}'
+            repo.mkdir()
+            git(repo, 'init', '-q')
+            (repo / 'a.txt').write_text('x\n')
+            git(repo, 'add', '-A')
+            git(repo, 'commit', '-qm', 'first')
+            with self.subTest(case=make.__name__):
+                self.assert_rc(self.scan_with(env, repo), 0)
+                make(repo)
+                self.assert_rc(self.scan_with(env, repo), 2)
+
+    def test_real_gitleaks_finds_secret_in_file_moved_out_of_a_skipped_path(self):
+        # Git shows a move as a rename without content, and the first path is never scanned.
+        self.link('gitleaks')
+        env, git = self.history_env()
+        repo = self.tmp / 'moved'
+        (repo / 'node_modules').mkdir(parents=True)
+        git(repo, 'init', '-q')
+        (repo / 'node_modules' / 'a.txt').write_text(f'github_token = {fake_github_token()}\n')
+        git(repo, 'add', '-A')
+        git(repo, 'commit', '-qm', 'one')
+        git(repo, 'mv', 'node_modules/a.txt', 'a.txt')
+        git(repo, 'commit', '-qm', 'two')
+        git(repo, 'rm', '-q', 'a.txt')
+        git(repo, 'commit', '-qm', 'three', '--allow-empty')
+        repo.mkdir(exist_ok=True)
+        self.assert_rc(self.scan_with(env, repo), 2)
+
+    def test_bare_repository_history_is_scanned(self):
+        env, git = self.history_env()
+        repo = self.deleted_secret_repo(git, 'source')
+        for scanner in ('gitleaks', 'trufflehog'):
+            if not shutil.which(scanner):
+                continue
+            with self.subTest(scanner=scanner):
+                self.link(scanner)
+                bare = self.tmp / f'{scanner}.git'
+                git(repo, 'clone', '-q', '--bare', str(repo), str(bare))
+                result = self.scan_with(env, bare)
+                self.assert_rc(result, 2)
+                self.assertIn('BLOCKED (history)', result.stdout)
+                (self.bin / scanner).unlink()
 
     def test_real_gitleaks_finds_svg_secret_in_history(self):
         self.link('gitleaks')
