@@ -1,0 +1,66 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title",
+    "goal",
+    "acceptance",
+    "off_limits",
+    "test_command",
+    "exclude",
+    "omp_files",
+    "codex_model",
+    "codex_effort",
+    "omp_model"
+  ],
+  "properties": {
+    "title": {
+      "type": "string"
+    },
+    "goal": {
+      "type": "string"
+    },
+    "acceptance": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "off_limits": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "test_command": {
+      "type": "string"
+    },
+    "exclude": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "omp_files": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "codex_model": {
+      "type": "string"
+    },
+    "codex_effort": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ]
+    },
+    "omp_model": {
+      "type": "string"
+    }
+  }
+}

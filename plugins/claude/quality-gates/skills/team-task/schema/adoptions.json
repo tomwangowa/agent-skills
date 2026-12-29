@@ -1,0 +1,31 @@
+{
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "idea_id",
+      "source",
+      "adopted",
+      "reason"
+    ],
+    "properties": {
+      "idea_id": {
+        "type": "string"
+      },
+      "source": {
+        "type": "string",
+        "enum": [
+          "codex",
+          "omp"
+        ]
+      },
+      "adopted": {
+        "type": "boolean"
+      },
+      "reason": {
+        "type": "string"
+      }
+    }
+  }
+}

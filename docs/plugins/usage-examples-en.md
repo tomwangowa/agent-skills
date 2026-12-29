@@ -119,6 +119,22 @@ Use `/attention` to open the attention panel, `/handoff-mod:handoff` to create a
 
 **Expect:** a quick view of session context and a note for the next session. Attention summaries send conversation/tool excerpts to Haiku and use model tokens. This is separate from the general `repo-workflow` handoff.
 
+## 11. Let several AIs work on one task
+
+**Claude Code only. Package:** `quality-gates` 0.3.0 or later.
+
+On the task's branch, type `/quality-gates:team-task <purpose>`. Claude Code edits the files; Codex and omp give their opinions.
+
+**Before the first use:**
+
+1. Install `gitleaks`, for example `brew install gitleaks`. Nothing is sent without a secret scanner.
+2. To use Codex, log in to its dedicated folder once: `mkdir -p ~/.codex-team-task && CODEX_HOME=~/.codex-team-task codex login`.
+3. To use omp, set up its model provider first.
+
+It also works without Codex or omp: a new Claude subagent takes the missing tool's place.
+
+**Expect:** first a brief that lists the data to be sent, the models and the number of calls; nothing starts until you approve it. At the end you get a review report. It never commits for you. Check that your company allows the project's code to be sent to these services.
+
 ## Quick package map
 
 | Package | Good fit |

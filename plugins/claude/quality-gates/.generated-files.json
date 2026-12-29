@@ -2,15 +2,15 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "fc23756eb3d9f605eb6ab518cfdb5fb95ea6da832c2578ea42c150be6f4c378d"
+      "sha256": "65368da1d4ff56cfca5ef7a367d7199ed2726b79fb9c3459db41dce18f6a8b6c"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "3081a0e796d5b48b8d61635beea9d4f21440d7570356d94176bd2f2eeb0dd954"
+      "sha256": "1162e5919d4c3c337e086a6e3d18b2490819d29c0dcca44b3063e3c9b440f6e2"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "af04b0194aea7c6f4c63d7801c9df508d384a4714709784497fe5984324a2fb9"
+      "sha256": "cde8a64e50a9d724f006f447398209aed97507bef5aec4709a78520b10a0d423"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -98,7 +98,71 @@
     },
     "skills/skills-catalog.json": {
       "mode": 420,
-      "sha256": "c57ec1897102469a5e56387579809f887dc3996a7ab10027b8072b812a28850c"
+      "sha256": "05519ac60e3e463ed7a3a8a92427aa8837feb7b1cb37031135f2bca354ed22a8"
+    },
+    "skills/team-task/SKILL.md": {
+      "mode": 420,
+      "sha256": "fdf30780c0d10a1a05944a76e12e9bfb8ba8fcf9746d066e35cebe6f3a91e5d0"
+    },
+    "skills/team-task/prompts/code-round1.md": {
+      "mode": 420,
+      "sha256": "74c5b36bfb25938e402e9205cbf3a5d4c1851799be5f1f283a429ec79a17a460"
+    },
+    "skills/team-task/prompts/code-round2.md": {
+      "mode": 420,
+      "sha256": "a9e051b1585f627d7b5a462583b476804ff2c9c54d98ac2db2e659ade061810f"
+    },
+    "skills/team-task/prompts/debate.md": {
+      "mode": 420,
+      "sha256": "39307d6f47c8f6e545d81636e66fb84f30b0ed5013864b17528d085a82dab56b"
+    },
+    "skills/team-task/prompts/proposal.md": {
+      "mode": 420,
+      "sha256": "b812ea22cf55fa4ada24b05bac6463e4d5cfbaff22b649db02065bec55d89ec0"
+    },
+    "skills/team-task/prompts/severity.md": {
+      "mode": 420,
+      "sha256": "371628385b16164aecc27f076ab03831998e1174d1ab9913c6a4a1cd015d2916"
+    },
+    "skills/team-task/schema/adoptions.json": {
+      "mode": 420,
+      "sha256": "78074924f1743c2cfe2cbf8c534bcd0e7b66313b9f4afb20462a0898de5ee7a6"
+    },
+    "skills/team-task/schema/brief.json": {
+      "mode": 420,
+      "sha256": "2c3d52f5ca075cda4c0d1b18f5206905db0aaa53dfb296c1813943a4609377d7"
+    },
+    "skills/team-task/schema/debate.json": {
+      "mode": 420,
+      "sha256": "68e7cb1c37d9797ba1825ffd4fd066a73932c9ea23ba3ea1e21a8130a47ac32f"
+    },
+    "skills/team-task/schema/proposal.json": {
+      "mode": 420,
+      "sha256": "e769b3e25928f721a758fef4a7b3f1f15e77f4d43999106f30b4fd0c757af566"
+    },
+    "skills/team-task/schema/response.json": {
+      "mode": 420,
+      "sha256": "2db81a1bbad5706f6a080962ff33f1d00cdc2c18ca40121f1c2ace81d29d4ee8"
+    },
+    "skills/team-task/schema/review.json": {
+      "mode": 420,
+      "sha256": "8e6f2c487210d7f00dcf43a580a33a9e5f42e3f152a35d3484d6c5c64c855310"
+    },
+    "skills/team-task/scripts/isolation_check.py": {
+      "mode": 420,
+      "sha256": "fc6fe7f8aa528a37ef2caea6e1b21b1308856df02dc04fa26ae28e982a8cfb1a"
+    },
+    "skills/team-task/scripts/team_task.py": {
+      "mode": 420,
+      "sha256": "760af9bc32ffc0176202e315cd4aa49f6af86cfb0b895ff1a904cc8dac50e216"
+    },
+    "skills/team-task/scripts/tt_agents.py": {
+      "mode": 420,
+      "sha256": "ea82238b84ad7ddf76ae1725d15d627c336eea7f256e728295e448f11851544d"
+    },
+    "skills/team-task/scripts/tt_repo.py": {
+      "mode": 420,
+      "sha256": "21e03c449b05c9d02a217f212c197f6e2bbff221f236150241fa921d52f1ef51"
     },
     "superpowers-compatibility.md": {
       "mode": 420,

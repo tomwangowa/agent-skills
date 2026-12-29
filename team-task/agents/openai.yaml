@@ -1,0 +1,5 @@
+interface:
+  display_name: "Team Task"
+  short_description: "Run one task with several AIs (Claude Code only)"
+policy:
+  allow_implicit_invocation: false

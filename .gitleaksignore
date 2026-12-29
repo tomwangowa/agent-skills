@@ -26,3 +26,7 @@ c0b8ca9e19a1a08111ee25fae6299586bd45448a:plugins/claude/quality-gates/.source.js
 c0b8ca9e19a1a08111ee25fae6299586bd45448a:plugins/codex/quality-gates/.source.json:generic-api-key:77
 c0b8ca9e19a1a08111ee25fae6299586bd45448a:plugins/claude/technical-decisions/.source.json:generic-api-key:117
 c0b8ca9e19a1a08111ee25fae6299586bd45448a:plugins/codex/technical-decisions/.source.json:generic-api-key:117
+# Same false positive in commit 230bf53: line 103 is the sha256 of a file whose
+# name contains "secret".
+230bf53afa255f8236ac7f1f1ff3fb3185322a2d:plugins/claude/quality-gates/.source.json:generic-api-key:103
+230bf53afa255f8236ac7f1f1ff3fb3185322a2d:plugins/codex/quality-gates/.source.json:generic-api-key:103

@@ -4,7 +4,7 @@
     {
       "name": "quality-gates",
       "display_name": "Towa: Quality Gates",
-      "version": "0.2.10",
+      "version": "0.3.0",
       "skills": [
         "code-review-claude",
         "code-review-codex",
@@ -12,7 +12,8 @@
         "codebase-audit",
         "pr-review-assistant",
         "secure-ai-development-gate",
-        "review-convergence-gate"
+        "review-convergence-gate",
+        "team-task"
       ],
       "platforms": [
         "claude",
@@ -27,6 +28,21 @@
         "secure-ai-development-gate/scripts/gitleaks-rules.toml",
         "secure-ai-development-gate/scripts/scan-secrets.sh",
         "secure-ai-development-gate/scripts/scan-staged-secrets.sh",
+        "team-task/prompts/code-round1.md",
+        "team-task/prompts/code-round2.md",
+        "team-task/prompts/debate.md",
+        "team-task/prompts/proposal.md",
+        "team-task/prompts/severity.md",
+        "team-task/schema/adoptions.json",
+        "team-task/schema/brief.json",
+        "team-task/schema/debate.json",
+        "team-task/schema/proposal.json",
+        "team-task/schema/response.json",
+        "team-task/schema/review.json",
+        "team-task/scripts/isolation_check.py",
+        "team-task/scripts/team_task.py",
+        "team-task/scripts/tt_agents.py",
+        "team-task/scripts/tt_repo.py",
         "runtime/agent_skills_runtime/__init__.py",
         "runtime/agent_skills_runtime/policy.py",
         "docs/plugins/installation.md",
@@ -50,6 +66,15 @@
             "finishing-a-development-branch"
           ],
           "condition": "Only when the selected integrated development workflow uses these steps",
+          "tested_versions": []
+        },
+        {
+          "kind": "optional",
+          "provider": "repo-workflow",
+          "skills": [
+            "task-bootstrap"
+          ],
+          "condition": "Only when team-task needs a new branch and worktree and the provider is installed; otherwise it prints a git command",
           "tested_versions": []
         }
       ]

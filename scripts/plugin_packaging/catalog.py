@@ -12,7 +12,7 @@ FIELDS = frozenset({'name', 'display_name', 'version', 'skills', 'platforms', 'r
 DEPENDENCY_FIELDS = frozenset({'kind', 'provider', 'skills', 'condition', 'tested_versions'})
 PLATFORMS = frozenset({'claude', 'codex'})
 SURFACE_EXCLUSIONS = {'claude': {'code-review-codex'},
-                      'codex': {'code-review-claude', 'claude-workflow-designer'}}
+                      'codex': {'code-review-claude', 'claude-workflow-designer', 'team-task'}}
 
 
 def load_packages(repo_root: Path) -> list[dict]:
@@ -99,8 +99,8 @@ def validate_packages(packages: list[dict], catalog: list[dict]) -> list[str]:
         errors.append('Exactly the seven approved packages are required')
     if len(display_names) != len(set(display_names)):
         errors.append('Package display names must be unique')
-    if len(members) != 50 or len(set(members)) != 50:
-        errors.append('Exactly 50 distinct source skills are required')
+    if len(members) != 51 or len(set(members)) != 51:
+        errors.append('Exactly 51 distinct source skills are required')
     return errors
 
 

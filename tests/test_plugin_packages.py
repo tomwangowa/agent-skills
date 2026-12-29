@@ -12,7 +12,7 @@ from scripts.plugin_packaging.resources import collect_resources
 
 ROOT = Path(__file__).resolve().parents[1]
 APPROVED = {
-    'quality-gates': 'code-review-claude code-review-codex completion-gate codebase-audit pr-review-assistant secure-ai-development-gate review-convergence-gate',
+    'quality-gates': 'code-review-claude code-review-codex completion-gate codebase-audit pr-review-assistant secure-ai-development-gate review-convergence-gate team-task',
     'technical-decisions': 'brainstorming assumption-extractor critical-research deep-reading micro-poc-validator narrative-auditor raise-the-bar research-cross-validator research-synthesis tech-feasibility tech-research-pipeline role-orchestrator role-pm role-rd spec-gap-finder technical-proposal-review ui-design-analyzer',
     'repo-workflow': 'code-story-teller repo-sync handoff session-start task-bootstrap understand-file understand-function understand-repo',
     'content-tools': 'presentation-planner interactive-presentation-generator sepia md-translate pptx-to-md newsletter-digest qa-to-notes arxiv-digest',
@@ -21,7 +21,7 @@ APPROVED = {
     'skill-toolbox': 'skill-auditor skill-router skill-sync claude-workflow-designer',
 }
 APPROVED_VERSIONS = {
-    'quality-gates': '0.2.10',
+    'quality-gates': '0.3.0',
     'technical-decisions': '0.2.5',
     'repo-workflow': '0.3.3',
     'content-tools': '0.2.2',
@@ -40,7 +40,7 @@ class PackageTests(unittest.TestCase):
         self.assertEqual({p['name']: p['skills'] for p in self.packages},
                          {name: skills.split() for name, skills in APPROVED.items()})
         members = [s for p in self.packages for s in p['skills']]
-        self.assertEqual((len(members), len(set(members))), (50, 50))
+        self.assertEqual((len(members), len(set(members))), (51, 51))
         self.assertEqual(validate_packages(self.packages, self.catalog), [])
         self.assertEqual({p['name']: p['version'] for p in self.packages}, APPROVED_VERSIONS)
         lifecycles = {s['id']: s['lifecycle'] for s in self.catalog}
@@ -149,11 +149,21 @@ class PackageTests(unittest.TestCase):
         quality = self.packages[0]
         self.assertNotIn('code-review-claude', surface_skills(quality, 'codex'))
         self.assertNotIn('code-review-codex', surface_skills(quality, 'claude'))
+        self.assertNotIn('team-task', surface_skills(quality, 'codex'))
+        self.assertIn('team-task', surface_skills(quality, 'claude'))
         toolbox = next(p for p in self.packages if p['name'] == 'skill-toolbox')
         self.assertNotIn('claude-workflow-designer', surface_skills(toolbox, 'codex'))
         self.assertIn('claude-workflow-designer', surface_skills(toolbox, 'claude'))
         with self.assertRaises(ValueError):
             surface_skills(toolbox, 'desktop')
+
+    def test_team_task_ships_every_file_it_loads(self):
+        # A file missing from the whitelist would only fail on a colleague's machine.
+        tracked = subprocess.run(['git', 'ls-files', 'team-task'], cwd=ROOT, check=True,
+                                 capture_output=True, text=True).stdout.split()
+        needed = {name for name in tracked if not name.endswith(('SKILL.md', 'openai.yaml'))}
+        self.assertTrue(needed)
+        self.assertLessEqual(needed, set(self.packages[0]['runtime_resources']))
 
     def test_real_resources_are_explicit_and_have_no_development_data(self):
         for package in self.packages:

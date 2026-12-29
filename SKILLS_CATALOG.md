@@ -19,6 +19,7 @@
 | [claude-workflow-designer](./claude-workflow-designer/SKILL.md) | design-planning | promoted | user | yes | no | yes |
 | [raise-the-bar](./raise-the-bar/SKILL.md) | design-planning | experimental | user | yes | no | yes |
 | [spec-gap-finder](./spec-gap-finder/SKILL.md) | design-planning | promoted | model | yes | no | yes |
+| [team-task](./team-task/SKILL.md) | design-planning | experimental | user | yes | no | no |
 | [technical-proposal-review](./technical-proposal-review/SKILL.md) | design-planning | promoted | model | yes | no | yes |
 | [ui-design-analyzer](./ui-design-analyzer/SKILL.md) | design-planning | promoted | model | no | no | yes |
 | [role-orchestrator](./role-orchestrator/SKILL.md) | multi-agent-roles | promoted | user | yes | yes | yes |

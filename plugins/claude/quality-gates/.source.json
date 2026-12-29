@@ -1,5 +1,5 @@
 {
-  "catalog_sha256": "39030b37d7e9cf41fc8ce00cbb0463c43e9b56d09ecd19d3da130f68d2885f0c",
+  "catalog_sha256": "51c0a1609c1778dec65547b6bc87a5abc7a40596b2c41edde65880efabed7c96",
   "contracts_sha256": "75c99ca57e6f47a514dc1cf8c2d2a14c0d93b93368905150b86fb4410be9c3f7",
   "package": {
     "dependencies": [
@@ -11,6 +11,15 @@
           "test-driven-development",
           "requesting-code-review",
           "finishing-a-development-branch"
+        ],
+        "tested_versions": []
+      },
+      {
+        "condition": "Only when team-task needs a new branch and worktree and the provider is installed; otherwise it prints a git command",
+        "kind": "optional",
+        "provider": "repo-workflow",
+        "skills": [
+          "task-bootstrap"
         ],
         "tested_versions": []
       }
@@ -36,6 +45,21 @@
       "secure-ai-development-gate/scripts/gitleaks-rules.toml",
       "secure-ai-development-gate/scripts/scan-secrets.sh",
       "secure-ai-development-gate/scripts/scan-staged-secrets.sh",
+      "team-task/prompts/code-round1.md",
+      "team-task/prompts/code-round2.md",
+      "team-task/prompts/debate.md",
+      "team-task/prompts/proposal.md",
+      "team-task/prompts/severity.md",
+      "team-task/schema/adoptions.json",
+      "team-task/schema/brief.json",
+      "team-task/schema/debate.json",
+      "team-task/schema/proposal.json",
+      "team-task/schema/response.json",
+      "team-task/schema/review.json",
+      "team-task/scripts/isolation_check.py",
+      "team-task/scripts/team_task.py",
+      "team-task/scripts/tt_agents.py",
+      "team-task/scripts/tt_repo.py",
       "runtime/agent_skills_runtime/__init__.py",
       "runtime/agent_skills_runtime/policy.py",
       "docs/plugins/installation.md",
@@ -50,9 +74,10 @@
       "codebase-audit",
       "pr-review-assistant",
       "secure-ai-development-gate",
-      "review-convergence-gate"
+      "review-convergence-gate",
+      "team-task"
     ],
-    "version": "0.2.10"
+    "version": "0.3.0"
   },
   "resources": {
     "code-review-claude/README.md": "8f5e0f223be05b76704f3bd80e6d54e45668c515db7762daf1130427e1ffe006",
@@ -75,6 +100,22 @@
     "secure-ai-development-gate/references/secret-patterns.md": "7239e6fb6d1eb4749f02c244bd86a9d8165b88bbaa7636e42b336214b8965558",
     "secure-ai-development-gate/scripts/gitleaks-rules.toml": "3e438f0293dc1f652021d960d31a7ff4d97f738f1cc1f500fa463e925efd67cf",
     "secure-ai-development-gate/scripts/scan-secrets.sh": "7067be66a8faaf78ec21c0342a4d0ba9c0bb0929de7f59cd4fb9ea5bf1b09968",
-    "secure-ai-development-gate/scripts/scan-staged-secrets.sh": "4ef69945474f92fde2d3e16d8d42dccc912b0cb6d596379ccc0d73417ec11d3a"
+    "secure-ai-development-gate/scripts/scan-staged-secrets.sh": "4ef69945474f92fde2d3e16d8d42dccc912b0cb6d596379ccc0d73417ec11d3a",
+    "team-task/SKILL.md": "fdf30780c0d10a1a05944a76e12e9bfb8ba8fcf9746d066e35cebe6f3a91e5d0",
+    "team-task/prompts/code-round1.md": "74c5b36bfb25938e402e9205cbf3a5d4c1851799be5f1f283a429ec79a17a460",
+    "team-task/prompts/code-round2.md": "a9e051b1585f627d7b5a462583b476804ff2c9c54d98ac2db2e659ade061810f",
+    "team-task/prompts/debate.md": "39307d6f47c8f6e545d81636e66fb84f30b0ed5013864b17528d085a82dab56b",
+    "team-task/prompts/proposal.md": "b812ea22cf55fa4ada24b05bac6463e4d5cfbaff22b649db02065bec55d89ec0",
+    "team-task/prompts/severity.md": "371628385b16164aecc27f076ab03831998e1174d1ab9913c6a4a1cd015d2916",
+    "team-task/schema/adoptions.json": "78074924f1743c2cfe2cbf8c534bcd0e7b66313b9f4afb20462a0898de5ee7a6",
+    "team-task/schema/brief.json": "2c3d52f5ca075cda4c0d1b18f5206905db0aaa53dfb296c1813943a4609377d7",
+    "team-task/schema/debate.json": "68e7cb1c37d9797ba1825ffd4fd066a73932c9ea23ba3ea1e21a8130a47ac32f",
+    "team-task/schema/proposal.json": "e769b3e25928f721a758fef4a7b3f1f15e77f4d43999106f30b4fd0c757af566",
+    "team-task/schema/response.json": "2db81a1bbad5706f6a080962ff33f1d00cdc2c18ca40121f1c2ace81d29d4ee8",
+    "team-task/schema/review.json": "8e6f2c487210d7f00dcf43a580a33a9e5f42e3f152a35d3484d6c5c64c855310",
+    "team-task/scripts/isolation_check.py": "fc6fe7f8aa528a37ef2caea6e1b21b1308856df02dc04fa26ae28e982a8cfb1a",
+    "team-task/scripts/team_task.py": "760af9bc32ffc0176202e315cd4aa49f6af86cfb0b895ff1a904cc8dac50e216",
+    "team-task/scripts/tt_agents.py": "ea82238b84ad7ddf76ae1725d15d627c336eea7f256e728295e448f11851544d",
+    "team-task/scripts/tt_repo.py": "21e03c449b05c9d02a217f212c197f6e2bbff221f236150241fa921d52f1ef51"
   }
 }

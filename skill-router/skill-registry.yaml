@@ -217,6 +217,11 @@ categories:
         triggers:
           - "raise-the-bar"
 
+      - id: team-task
+        triggers:
+          - "team-task"
+          - "多 AI 協作"
+
       - id: claude-workflow-designer
         triggers:
           - "Claude Code workflow"
