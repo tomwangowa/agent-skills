@@ -189,6 +189,30 @@ brainstorming → tech-feasibility → assumption-extractor → micro-poc-valida
 
 ---
 
+## 關於多 AI 協作任務
+
+同一個 AI 自己規劃、自己寫、自己審查，會看不到自己的盲點。`team-task` 讓一件任務多聽兩個 AI 的意見，不必在工具之間手動複製內容：
+
+| 角色 | 由誰擔任 | 做什麼 |
+|------|---------|--------|
+| 主導 | Claude Code | 執行任務，也是唯一修改檔案的 AI |
+| 第二意見 | Codex | 提案、辯論計畫一次、審查程式碼最多兩輪 |
+| 額外想法 | omp（可自選模型的命令列工具） | 提案一次 |
+
+- **由你決定：** 你先核准任務單，上面列出會送出的資料、模型和呼叫次數；之後再核准計畫。每件任務最多 5 次外部呼叫，你同意的重試另計。它不會自動 commit。
+- **你的資料：** 其他 AI 拿到的是掃描過秘密的專案副本，不含 `.env` 檔案和你排除的路徑。秘密掃描認不出個資和客戶資料，這類路徑要自己排除，也要先確認公司允許把程式碼送到這些服務。
+- **缺少工具時：** 沒有安裝 Codex 或 omp，就由全新的 Claude subagent 代替，並寫在報告裡。
+
+這個 skill 還在實驗階段，只有你輸入指令才會執行。請在任務自己的分支上輸入：
+
+```text
+/quality-gates:team-task <任務目的>
+```
+
+需要 `quality-gates` 0.3.0 以上，而且只有 Claude Code 能用。適合有多種做法，或牽涉邏輯、資安的修改；改錯字不需要用它。首次設定見[使用範例](docs/plugins/usage-examples-zh.md)。
+
+---
+
 ## 關於 Superpowers 插件 Skills
 
 Superpowers 插件的 skills（writing-plans、executing-plans、systematic-debugging、TDD 等）從 [superpowers](https://github.com/obra/superpowers) 插件載入。啟用後以 `superpowers:skill-name` 格式出現（如 `superpowers:writing-plans`、`superpowers:systematic-debugging`），不需要本地副本或 symlink。
@@ -200,7 +224,7 @@ Superpowers 插件的 skills（writing-plans、executing-plans、systematic-debu
 ### 前置需求
 
 - [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code)
-- [Node.js](https://nodejs.org/)（僅當想使用 Gemini 相關 skills 時需要）
+- Python 3（獨立安裝的 hooks 和工作日誌腳本需要）；[Node.js](https://nodejs.org/)（工作日誌的 MCP server 需要）
 - Git
 
 ### 安裝
@@ -321,11 +345,15 @@ Activity records 可與 `work-log-analyzer` 搭配使用，跨專案和 session 
 |-------|------|
 | code-review-gemini | 已退役的遷移參考，不是支援中的 review 路徑 |
 | code-review-claude | 無外部依賴 |
+| team-task | macOS 或 Linux 上的 Claude Code、Git、Python 3，以及 gitleaks 8.27.0+ 或 trufflehog 3.97.5+；建議安裝 Codex CLI 和 omp |
+| secure-ai-development-gate | gitleaks 8.27.0+（建議；掃描歷史需要 Git 2.31+）或 trufflehog 3.97.5+；兩者都沒有時，只檢查常見樣式 |
+| raise-the-bar | Python 3 和評審用的 CLI（Codex、omp 或 Claude Code）；送出的內容用同樣的工具掃描 |
 | code-story-teller | Git |
 | pr-review-assistant | [GitHub CLI](https://cli.github.com/)、Git |
 | ui-design-analyzer | 無外部依賴（使用 Claude 原生多模態能力） |
 | interactive-presentation-generator | 無外部依賴（內建 20 種樣式模板） |
 | activity-logger | Python 3、`jq`、Git、bundled runtime 與外部 journal 設定 |
+| lesson | Python 3（只用標準函式庫）、Git |
 | work-log-analyzer | Python 3、`jq`、`date`、bundled runtime 與外部 journal 設定 |
 | skill-auditor | bash 3.2+、awk（語意審查由當前代理人進行） |
 | newsletter-digest | Python 3（內建 `parse_emls.py` 腳本） |
@@ -388,6 +416,7 @@ skill-name/
 |----------|---------|---------|
 | `command not found: gemini` | Gemini CLI 未安裝 | `npm install -g @google/gemini-cli` |
 | `GEMINI_API_KEY not set` | API key 未設定 | `export GEMINI_API_KEY="..."` |
+| `this gitleaks does not report the files it skips` | gitleaks 低於 8.27.0 | `brew upgrade gitleaks` |
 | `No staged changes` | 沒有 staged 的檔案 | `git add <files>` |
 | `permission denied` | 腳本沒有執行權限 | `chmod +x *.sh` |
 | `429 Resource exhausted` | API 配額用盡 | 等待重置或升級方案 |
