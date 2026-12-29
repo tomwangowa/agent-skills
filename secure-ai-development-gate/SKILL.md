@@ -202,7 +202,10 @@ before exposing the relevant content to AI when practical. What it scans:
 - The git history as well, when the target is a bare repository, or the root
   of a repository or worktree that has commits, because an AI given the
   repository can read deleted secrets with `git log -p`: `gitleaks git` or
-  `trufflehog git`. Your Git settings and variables such as `GIT_DIR` do not
+  `trufflehog git`. Commit messages and tag messages are scanned as well
+  (`messages` in the output), with the author names and addresses that
+  `git log` shows. Two messages that both quote the first line of a private key
+  can give a false alarm. Your Git settings and variables such as `GIT_DIR` do not
   change the result. gitleaks also covers merge commits and the latest stash;
   trufflehog does not. gitleaks needs Git 2.31 or later for this, and a
   repository with hundreds of commits can take a minute. A
@@ -284,7 +287,8 @@ What gitleaks still does not find:
 - A secret that lies exactly across the border between two of the blocks in
   which gitleaks reads a large file.
 - UTF-16 text, which some Windows tools write. trufflehog finds it.
-- Commit messages and tag messages, which `git log` and `git show` display.
+- The message of a tag that only another tag points to, the tags of a
+  repository without commits, and the names of branches and tags.
 - Content that is only in the staging area; `scan-staged-secrets.sh` covers it.
 - A commit hidden by `git replace`.
 - In the history: commits that no branch, tag or other ref reaches, such as
