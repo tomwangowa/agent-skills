@@ -46,7 +46,7 @@
       "secure-ai-development-gate/scripts/scan-secrets.sh",
       "secure-ai-development-gate/scripts/scan-staged-secrets.sh",
       "team-task/prompts/code-round1.md",
-      "team-task/prompts/code-round2.md",
+      "team-task/prompts/code-followup.md",
       "team-task/prompts/debate.md",
       "team-task/prompts/proposal.md",
       "team-task/prompts/severity.md",
@@ -77,7 +77,7 @@
       "review-convergence-gate",
       "team-task"
     ],
-    "version": "0.3.2"
+    "version": "0.4.0"
   },
   "resources": {
     "code-review-claude/README.md": "8f5e0f223be05b76704f3bd80e6d54e45668c515db7762daf1130427e1ffe006",
@@ -101,10 +101,10 @@
     "secure-ai-development-gate/scripts/gitleaks-rules.toml": "3e438f0293dc1f652021d960d31a7ff4d97f738f1cc1f500fa463e925efd67cf",
     "secure-ai-development-gate/scripts/scan-secrets.sh": "2a2c353290d0dbeb8583fc13d2187e0f953357fbf6c9e513c1d94031d7e088dc",
     "secure-ai-development-gate/scripts/scan-staged-secrets.sh": "4ef69945474f92fde2d3e16d8d42dccc912b0cb6d596379ccc0d73417ec11d3a",
-    "team-task/SKILL.md": "fdf30780c0d10a1a05944a76e12e9bfb8ba8fcf9746d066e35cebe6f3a91e5d0",
+    "team-task/SKILL.md": "3284670db91eded656fed8e8012e1400fba2154c672d2436669ccb187cde9634",
+    "team-task/prompts/code-followup.md": "9805a941f59f407adffb3eed316f0f7d69c8061756ff5eb1aaeafc0c86d36bf4",
     "team-task/prompts/code-round1.md": "74c5b36bfb25938e402e9205cbf3a5d4c1851799be5f1f283a429ec79a17a460",
-    "team-task/prompts/code-round2.md": "a9e051b1585f627d7b5a462583b476804ff2c9c54d98ac2db2e659ade061810f",
-    "team-task/prompts/debate.md": "39307d6f47c8f6e545d81636e66fb84f30b0ed5013864b17528d085a82dab56b",
+    "team-task/prompts/debate.md": "fe9c5ceda43a524294db9fae641223e360f679783c580f6ce61147ee790977e4",
     "team-task/prompts/proposal.md": "b812ea22cf55fa4ada24b05bac6463e4d5cfbaff22b649db02065bec55d89ec0",
     "team-task/prompts/severity.md": "371628385b16164aecc27f076ab03831998e1174d1ab9913c6a4a1cd015d2916",
     "team-task/schema/adoptions.json": "78074924f1743c2cfe2cbf8c534bcd0e7b66313b9f4afb20462a0898de5ee7a6",
@@ -114,7 +114,7 @@
     "team-task/schema/response.json": "2db81a1bbad5706f6a080962ff33f1d00cdc2c18ca40121f1c2ace81d29d4ee8",
     "team-task/schema/review.json": "8e6f2c487210d7f00dcf43a580a33a9e5f42e3f152a35d3484d6c5c64c855310",
     "team-task/scripts/isolation_check.py": "fc6fe7f8aa528a37ef2caea6e1b21b1308856df02dc04fa26ae28e982a8cfb1a",
-    "team-task/scripts/team_task.py": "760af9bc32ffc0176202e315cd4aa49f6af86cfb0b895ff1a904cc8dac50e216",
+    "team-task/scripts/team_task.py": "88952a41e4ef03fa4e6c6fbed6bd359baf1409930815f6b11926ecafadc1ad49",
     "team-task/scripts/tt_agents.py": "ea82238b84ad7ddf76ae1725d15d627c336eea7f256e728295e448f11851544d",
     "team-task/scripts/tt_repo.py": "21e03c449b05c9d02a217f212c197f6e2bbff221f236150241fa921d52f1ef51"
   }

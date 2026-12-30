@@ -48,7 +48,7 @@ Followed by markdown content containing:
 
 - **brainstorming** — Socratic design dialogue before any implementation; produces approved design doc
 - **raise-the-bar** — User-invoked, experimental. Turns an outcome-first task into expert methods instead of role prompts, with an outside judge locked before changes and an unreasonable goal to draw out ideas
-- **team-task** — User-invoked, experimental, in `quality-gates` for Claude Code only. One task with several AIs: Claude Code leads and is the only one that edits; Codex proposes, debates the plan once and reviews the code for at most two rounds; omp adds one proposal; a new Claude subagent replaces either one when it is not installed. Scripts enforce approvals, call limits and what may be sent.
+- **team-task** — User-invoked, experimental, in `quality-gates` for Claude Code only. One task with several AIs: Claude Code leads and is the only one that edits; Codex proposes, debates the plan at most twice and reviews the code for at most four rounds, and more only when the user agrees each time; omp adds one proposal; a new Claude subagent replaces either one when it is not installed. Scripts enforce approvals, call limits and what may be sent.
 - The following skills are provided by the **superpowers plugin** (use `superpowers:skill-name` format): `test-driven-development`, `systematic-debugging`, `writing-plans`, `executing-plans`, `dispatching-parallel-agents`, `subagent-driven-development`, `requesting-code-review`, `receiving-code-review`, `finishing-a-development-branch`, `using-git-worktrees`, `writing-skills`
 
 ### Productivity & Analysis

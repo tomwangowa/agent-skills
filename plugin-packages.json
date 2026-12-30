@@ -4,7 +4,7 @@
     {
       "name": "quality-gates",
       "display_name": "Towa: Quality Gates",
-      "version": "0.3.2",
+      "version": "0.4.0",
       "skills": [
         "code-review-claude",
         "code-review-codex",
@@ -29,7 +29,7 @@
         "secure-ai-development-gate/scripts/scan-secrets.sh",
         "secure-ai-development-gate/scripts/scan-staged-secrets.sh",
         "team-task/prompts/code-round1.md",
-        "team-task/prompts/code-round2.md",
+        "team-task/prompts/code-followup.md",
         "team-task/prompts/debate.md",
         "team-task/prompts/proposal.md",
         "team-task/prompts/severity.md",

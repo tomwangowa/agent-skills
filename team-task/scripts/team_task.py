@@ -29,17 +29,20 @@ from tt_repo import _skip_reason as skip_reason
 
 PROMPT_DIR = Path(__file__).resolve().parents[1] / 'prompts'
 RECORDS = '.team-task'
-# The external call that each state is waiting for.
-PENDING = {'briefed': 'propose', 'proposed': 'debate', 'planned': 'review-1', 'responding': 'review-2'}
-CALL_STAGES = (*PENDING.values(), 'propose-omp')
+# How often Codex may debate the plan and review the code before the user is asked again.
+LIMITS = {'debate': 2, 'review': 4}
+# What the user approved in a task that was started before the limits were stored in its record.
+OLD_LIMITS = {'debate': 1, 'review': 2}
 NEXT = {
     'draft': 'show brief.md to the user, then: approve brief --quote "<their words>"',
     'briefed': 'write proposal-claude.md, then: propose',
     'proposed': 'write plan.md and adoptions.json, then: debate',
+    'debating': 'change plan.md, or write in it why it stays as it is, then: debate. '
+                'When the user settles the plan now instead: approve plan --quote "<their words>"',
     'debated': 'settle the plan with the user, then: approve plan --quote "<their words>"',
     'planned': 'implement, then: review',
-    'responding': 'fix or dispute every blocker/major in response-1.json, then: review',
-    'reviewed': 'report, then show report.md to the user',
+    'responding': 'fix or dispute every blocker/major in {response}, then: review',
+    'reviewed': 'report, then show report.md to the user. If the code or the plan changes after this: review again',
     'closed': 'nothing',
 }
 SEVERE = ('blocker', 'major')
@@ -101,11 +104,15 @@ def save_state(record: Path, state: dict) -> None:
     os.replace(temp, Path(record) / 'state.json')
 
 
-def save_output(record: Path, name: str, value) -> None:
-    """Store what an AI answered, with its hash, so that a later edit is noticed."""
+def save_output(record: Path, name: str, value, **changes) -> None:
+    """Store what an AI answered, with its hash, so that a later edit is noticed.
+
+    `changes` to the state are saved in the same step: a saved answer counts as a finished round.
+    """
     write_json(record / name, value)
     state = load_state(record)
     state['hashes'][name] = sha(record / name)
+    state.update(changes)
     save_state(record, state)
 
 
@@ -118,6 +125,51 @@ def read_output(record: Path, state: dict, name: str):
     return json.loads(path.read_text(encoding='utf-8'))
 
 
+def limits_of(state: dict) -> dict[str, int]:
+    """The limits that the user approved with the brief."""
+    return state.get('limits', OLD_LIMITS)
+
+
+def allowed_rounds(state: dict, kind: str) -> int:
+    return limits_of(state)[kind] + state.get('extra', {}).get(kind, 0)
+
+
+def call_name(kind: str, number: int) -> str:
+    """The name of a call and of the file with its answer. The first debate has no number."""
+    return kind if (kind, number) == ('debate', 1) else f'{kind}-{number}'
+
+
+def parse_call(name: str) -> tuple[str, int]:
+    kind, _, number = name.partition('-')
+    return kind, int(number or 1)
+
+
+def rounds_done(state: dict, kind: str) -> int:
+    number = 0
+    while f'{call_name(kind, number + 1)}.json' in state['hashes']:
+        number += 1
+    return number
+
+
+def next_call(state: dict) -> str | None:
+    """The Codex call that can follow in this stage."""
+    if state['stage'] == 'briefed':
+        return 'propose'
+    kind = {'proposed': 'debate', 'debating': 'debate', 'planned': 'review', 'responding': 'review',
+            'reviewed': 'review'}.get(state['stage'])
+    return call_name(kind, rounds_done(state, kind) + 1) if kind else None
+
+
+def next_step(state: dict) -> str:
+    return NEXT[state['stage']].format(response=f"response-{rounds_done(state, 'review')}.json")
+
+
+def settle_hint(state: dict) -> str:
+    """After one finished debate the user can decide; a later one that fails must not lock them in."""
+    return ('\nOr, when the user settles the plan without it: approve plan --quote "<their words>"'
+            if state['stage'] == 'debating' else '')
+
+
 def require(state: dict, *stages: str) -> None:
     if state['pending']:
         raise TeamTaskError('an answer from a subagent is still awaited.\n' + dispatch_text(state))
@@ -125,19 +177,21 @@ def require(state: dict, *stages: str) -> None:
         stop = state['stopped']
         raise TeamTaskError(f"the task stopped at {stop['stage']}: {stop['reason']}\n"
                             'Report this to the user. Only with their approval: '
-                            f"allow-retry --stage {stop['stage']} --quote \"<their words>\"")
+                            f"allow-retry --stage {stop['stage']} --quote \"<their words>\"" + settle_hint(state))
     if state['stage'] not in stages:
         raise TeamTaskError(f"not possible now (stage: {state['stage']}). "
-                            f"Next: {NEXT[state['stage']]}")
+                            f"Next: {next_step(state)}")
 
 
 def reserve_call(record: Path, stage: str) -> int:
     """Count an external call before it starts, so that a crash still counts."""
     state = load_state(record)
     used, allowed = state['calls'].get(stage, 0), state['allowed'].get(stage, 1)
-    if stage not in CALL_STAGES or used >= allowed:
+    known = {'propose', 'propose-omp', *(call_name(kind, number) for kind in LIMITS
+                                         for number in range(1, allowed_rounds(state, kind) + 1))}
+    if stage not in known or used >= allowed:
         raise TeamTaskError(f'no call left for {stage}. Ask the user, then: '
-                            f'allow-retry --stage {stage} --quote "<their words>"')
+                            f'allow-retry --stage {stage} --quote "<their words>"' + settle_hint(state))
     state['calls'][stage] = used + 1
     save_state(record, state)
     return sum(state['calls'].values())
@@ -148,7 +202,7 @@ def stop(record: Path, stage: str, reason: str) -> TeamTaskError:
     state = load_state(record)
     state['stopped'] = {'stage': stage, 'reason': reason, 'at': now()}
     save_state(record, state)
-    return TeamTaskError(f'stopped at {stage}: {reason}', EXIT_AGENT)
+    return TeamTaskError(f'stopped at {stage}: {reason}' + settle_hint(state), EXIT_AGENT)
 
 
 @contextlib.contextmanager
@@ -360,17 +414,18 @@ def check_brief(brief: dict, root: Path, agents: dict[str, str]) -> None:
                                 'withheld, a link, over 1 MiB or not text')
 
 
-def render_brief(brief: dict, agents: dict[str, str], outgoing: bool = False) -> str:
+def render_brief(brief: dict, agents: dict[str, str], limits: dict[str, int], outgoing: bool = False) -> str:
     """The brief as text; the outgoing one leaves out the names of the excluded paths."""
     def items(values):
         return '\n'.join(f'- {v}' for v in values) or '- 無'
     state = {'agents': agents}
     names = {role: label(state, role) for role in ROLES}
     models = {'codex': f"`{brief['codex_model']}`，推理強度 {brief['codex_effort']}", 'omp': f"`{brief['omp_model']}`"}
-    limits = {'codex': 4, 'omp': 1}
-    calls = [f'- {names[r]}：{models[r] if agents[r] == "cli" else "與目前 session 相同的模型"}，最多 {limits[r]} 次'
+    most = {'codex': 1 + limits['debate'] + limits['review'], 'omp': 1}
+    calls = [f'- {names[r]}：{models[r] if agents[r] == "cli" else "與目前 session 相同的模型"}，最多 {most[r]} 次'
              for r in ROLES]
-    external = sum(limits[r] for r in ROLES if agents[r] == 'cli')
+    calls[0] += f"（提案 1 次、辯論最多 {limits['debate']} 次、審查最多 {limits['review']} 輪）"
+    external = sum(most[r] for r in ROLES if agents[r] == 'cli')
     note = '' if 'subagent' not in agents.values() else (
         '\n沒有安裝的工具由全新的 Claude subagent 代替，不算外部呼叫。它和總管是同一家的模型，獨立性較低；'
         '它的讀取範圍只靠指示限制，沒有強制隔離。\n')
@@ -437,12 +492,12 @@ def cmd_start(args) -> None:
             record = base / f'{name}-{number}'
         record.mkdir(parents=True)
     write_json(record / 'brief.json', brief)
-    (record / 'brief.md').write_text(render_brief(brief, agents), encoding='utf-8')
+    (record / 'brief.md').write_text(render_brief(brief, agents, LIMITS), encoding='utf-8')
     hashes = {'brief': sha(record / 'brief.json'), 'brief.md': sha(record / 'brief.md')}
     save_state(record, {'version': 1, 'title': brief['title'], 'stage': 'draft', 'stopped': None,
                         'root': str(root), 'branch': current_branch(root), 'base': None,
                         'agents': agents, 'pending': None,
-                        'calls': {}, 'allowed': {}, 'omp': None, 'tests': None,
+                        'limits': LIMITS, 'extra': {}, 'calls': {}, 'allowed': {}, 'omp': None, 'tests': None,
                         'hashes': hashes, 'started': now()})
     print(f'record: {record}')
 
@@ -505,20 +560,50 @@ def cmd_approve(args) -> None:
         state.update(stage='briefed', base=base)
     else:
         # A plan may be approved again while work is under way; that is how it can change.
-        require(state, 'debated', 'planned', 'responding')
-        if state['stage'] == 'debated':
+        if state['stage'] == 'debating':
+            state['stopped'] = None  # the user decides instead of repeating a debate that failed
+        require(state, 'debating', 'debated', 'planned', 'responding', 'reviewed')
+        if state['stage'] in ('debating', 'debated'):
             refuse_code_changes(record, state)
         digest = load_plan(record, state)[1]
         log_approval(record, '計畫', args.quote, digest)
+        if rounds_done(state, 'review'):
+            state['reviewed_plan'] = reviewed_plan(state)  # a record from an older version has none
         state['hashes']['plan'] = digest
-        if state['stage'] == 'debated':
+        if state['stage'] in ('debating', 'debated'):
             state['stage'] = 'planned'
+    save_state(record, state)
+
+
+def cmd_allow_more(args) -> None:
+    """One more debate or review round after the limit; `allow-retry` is for a call that failed."""
+    record, state, brief = context()
+    kind = args.kind
+    require(state, {'debate': 'debated', 'review': 'reviewed'}[kind])
+    number = rounds_done(state, kind) + 1
+    if number <= allowed_rounds(state, kind):
+        raise TeamTaskError(f'{kind} still has a round left; no approval is needed. Next: {next_step(state)}')
+    if kind == 'debate':
+        stage, needed = 'debating', read_output(record, state, f'{call_name(kind, number - 1)}.json')['verdict'] == 'disagree'
+    else:
+        left = open_findings(record, state)
+        stage, needed = 'responding' if left else 'reviewed', left or changed_since_review(record, state, brief)
+    if not needed:
+        raise TeamTaskError(f'there is nothing left for another {kind}. Next: {next_step(state)}')
+    log_approval(record, f'加跑 {call_name(kind, number)}', args.quote, '-')
+    extra = state.get('extra', {})
+    state.update(stage=stage, extra={**extra, kind: extra.get(kind, 0) + 1})
     save_state(record, state)
 
 
 def cmd_allow_retry(args) -> None:
     record, state, _ = context()
-    if PENDING.get(state['stage']) != args.stage:
+    if re.fullmatch(r'debate(-\d+)?|review-\d+', args.stage):
+        kind, number = parse_call(args.stage)
+        if number > allowed_rounds(state, kind):
+            raise TeamTaskError(f'the limit for {kind} is reached, so this is not a retry. Only when the user asks for '
+                                f'one more: allow-more --kind {kind} --quote "<their words>"')
+    if next_call(state) != args.stage:
         raise TeamTaskError(f"{args.stage} is not the step this task is waiting for "
                             f"(stage: {state['stage']})")
     used = state['calls'].get(args.stage, 0)
@@ -722,7 +807,7 @@ def cmd_propose(args) -> None:
     if state['hashes'].setdefault('proposal', digest) != digest:
         raise TeamTaskError('proposal-claude.md changed after the first call; restore it')
     save_state(record, state)
-    brief_md = render_brief(brief, state['agents'], outgoing=True)
+    brief_md = render_brief(brief, state['agents'], limits_of(state), outgoing=True)
     ask_omp = 'propose-omp' not in state['calls']
     cli = {role: who == 'cli' for role, who in state['agents'].items()}
     with Workspace() as work:
@@ -806,50 +891,88 @@ def load_plan(record: Path, state: dict) -> tuple[str, str]:
 
 def cmd_debate(args) -> None:
     record, state, brief = context()
-    require(state, 'proposed')
+    require(state, 'proposed', 'debating')
     if sha(record / 'proposal-claude.md') != state['hashes']['proposal']:
         raise TeamTaskError('proposal-claude.md changed after the other proposals arrived; restore it')
     before = refuse_code_changes(record, state)
-    plan = load_plan(record, state)[0]
-    data = ask_codex(record, state, brief, 'debate', 'debate', 'debate', {
-        'brief.md': render_brief(brief, state['agents'], outgoing=True), 'plan.md': plan}, before)
+    plan, done = load_plan(record, state)[0], rounds_done(state, 'debate')
+    material = {'brief.md': render_brief(brief, state['agents'], limits_of(state), outgoing=True), 'plan.md': plan}
+    if done:
+        earlier = record / f'plan-debated-{done}.md'
+        if earlier.is_file():  # an older version did not keep it
+            material['previous-plan.md'] = earlier.read_text(encoding='utf-8')
+            if material['previous-plan.md'] == plan:
+                raise TeamTaskError(f"plan.md is still the one that was debated. {next_step(state)}")
+        answer = read_output(record, state, f"{call_name('debate', done)}.json")
+        material['previous-debate.json'] = json.dumps(answer, ensure_ascii=False, indent=2)
+    (record / f'plan-debated-{done + 1}.md').write_text(plan, encoding='utf-8')
+    stage = call_name('debate', done + 1)
+    data = ask_codex(record, state, brief, stage, 'debate', 'debate', material, before)
     if data:
-        finish_debate(record, data)
+        finish_debate(record, done + 1, data)
 
 
-def finish_debate(record: Path, data: dict) -> None:
-    save_output(record, 'debate.json', data)
-    state = load_state(record)
-    state['stage'] = 'debated'
-    save_state(record, state)
+def finish_debate(record: Path, number: int, data: dict) -> None:
+    again = data['verdict'] == 'disagree' and number < allowed_rounds(load_state(record), 'debate')
+    save_output(record, f"{call_name('debate', number)}.json", data, stage='debating' if again else 'debated')
+    print(f"debate {number}: {data['verdict']}")
 
 
-def check_response(record: Path, severe: list[dict]) -> list[dict]:
-    rows = read_json(record / 'response-1.json', 'response')
+def still_open(earlier: list[dict], data: dict) -> list[dict]:
+    """What is unsettled after a round. Only a clear "resolved" settles an earlier finding."""
+    settled = {p['id'] for p in data['prior'] if p['status'] == 'resolved'}
+    return [f for f in earlier if f['id'] not in settled] + [f for f in data['findings'] if f['severity'] in SEVERE]
+
+
+def open_findings(record: Path, state: dict) -> list[dict]:
+    """The blocker and major findings that no round has settled yet, with their first ids."""
+    found: list[dict] = []
+    for number in range(1, rounds_done(state, 'review') + 1):
+        found = still_open(found, read_output(record, state, f'review-{number}.json'))
+    return found
+
+
+def reviewed_plan(state: dict) -> str:
+    """The hash of the approved plan that the last round was based on."""
+    return state.get('reviewed_plan', state['hashes']['plan'])
+
+
+def changed_since_review(record: Path, state: dict, brief: dict) -> bool:
+    """Whether another round would see anything new. Files that are never sent do not count."""
+    last = (record / f"diff-{rounds_done(state, 'review')}.patch").read_bytes()
+    return (review_diff(Path(state['root']), state['base'], brief['exclude'])[0] != last
+            or state['hashes']['plan'] != reviewed_plan(state))
+
+
+def check_response(record: Path, number: int, severe: list[dict]) -> list[dict]:
+    name = f'response-{number}.json'
+    rows = read_json(record / name, 'response')
     wanted, given = [f['id'] for f in severe], [row['id'] for row in rows]
     if sorted(wanted) != sorted(given):
-        raise TeamTaskError(f'response-1.json must answer {wanted} exactly once each; it has {given}')
+        raise TeamTaskError(f'{name} must answer {wanted} exactly once each; it has {given}')
     for row in rows:
         if not row['evidence'].strip():
-            raise TeamTaskError(f"response-1.json: {row['id']} needs evidence")
+            raise TeamTaskError(f"{name}: {row['id']} needs evidence")
     return rows
 
 
 def cmd_review(args) -> None:
     record, state, brief = context()
-    if state['stage'] == 'reviewed':
-        raise TeamTaskError(f"the review is finished; there is no further round. Next: {NEXT['reviewed']}")
-    require(state, 'planned', 'responding')
-    root, number = Path(state['root']), 1 if state['stage'] == 'planned' else 2
+    require(state, 'planned', 'responding', 'reviewed')
+    root, done = Path(state['root']), rounds_done(state, 'review')
+    number = done + 1
     plan, digest = load_plan(record, state)
     if digest != state['hashes']['plan']:
         raise TeamTaskError('the plan changed after it was approved. Show it to the user, then: '
                             'approve plan --quote "<their words>"')
-    earlier, response = [], []
-    if number == 2:
-        earlier = [f for f in read_output(record, state, 'review-1.json')['findings']
-                   if f['severity'] in SEVERE]
-        response = check_response(record, earlier)
+    earlier = open_findings(record, state)
+    if state['stage'] == 'reviewed':
+        if not earlier and not changed_since_review(record, state, brief):
+            raise TeamTaskError(f'this code and plan were already reviewed. Next: {next_step(state)}')
+        if number > allowed_rounds(state, 'review'):
+            raise TeamTaskError(f'all {done} rounds are used. Run report and show it to the user. Only when they '
+                                'ask for one more round: allow-more --kind review --quote "<their words>"')
+    response = check_response(record, done, earlier) if earlier else []
     code = run_tests(record, root, brief['test_command'], str(number))
     if code:
         raise TeamTaskError(f'the tests fail (exit {code}), so nothing was sent; '
@@ -862,25 +985,29 @@ def cmd_review(args) -> None:
     tests = (record / f'tests-{number}.txt').read_text(encoding='utf-8')
     if len(tests) > MAX_TEST_OUTPUT:
         tests = tests[:2000] + '\n[... shortened ...]\n' + tests[-MAX_TEST_OUTPUT:]
-    material = {'brief.md': render_brief(brief, state['agents'], outgoing=True), 'plan.md': plan,
+    material = {'brief.md': render_brief(brief, state['agents'], limits_of(state), outgoing=True), 'plan.md': plan,
                 'diff.patch': diff, 'tests.txt': tests}
     unseen = [n for n in unsent if not is_withheld(n, brief['exclude'])]
     if unsent:
         held = len(unsent) - len(unseen)
         note = [f'{held} more changed files are withheld by rule; their names are not given.'] if held else []
         material['changed-but-not-shown.txt'] = '\n'.join([*unseen, *note]) + '\n'
-    if number == 2:
+    if done and state['hashes']['plan'] != reviewed_plan(state):
+        material['plan-changed.txt'] = (
+            'The plan changed after the last round. Check the whole diff.patch against the new plan.md, '
+            'not only what changed since the last round.\n')
+    if done:
         material.update({
             'findings.json': json.dumps(earlier, ensure_ascii=False, indent=2),
             'response.json': json.dumps(response, ensure_ascii=False, indent=2),
-            'previous-diff.patch': (record / 'diff-1.patch').read_bytes()})
-    stage = f'review-{number}'
+            'previous-diff.patch': (record / f'diff-{done}.patch').read_bytes()})
+    stage = call_name('review', number)
     prior = [f['id'] for f in earlier]
-    data = ask_codex(record, state, brief, stage, 'review', f'code-round{number}', material, before,
+    data = ask_codex(record, state, brief, stage, 'review', 'code-followup' if done else 'code-round1', material, before,
                      unsent=unsent, prior=prior)
     if not data:
         return
-    if number == 2:
+    if done:
         try:
             tt_agents.require_prior(data, prior)
         except TeamTaskError as exc:
@@ -890,14 +1017,15 @@ def cmd_review(args) -> None:
 
 def finish_review(record: Path, number: int, data: dict, before: dict, unsent: list[str]) -> None:
     findings = tt_agents.normalize_findings(data, number)
-    save_output(record, f'review-{number}.json', {'findings': findings, 'prior': data['prior']})
-    write_json(record / 'reviewed-fingerprint.json', before)
+    result, state = {'findings': findings, 'prior': data['prior']}, load_state(record)
+    left = still_open(open_findings(record, state), result)
     severe = [f for f in findings if f['severity'] in SEVERE]
-    state = load_state(record)
-    state['stage'] = 'responding' if number == 1 and severe else 'reviewed'
-    state['unsent'] = unsent
-    save_state(record, state)
-    print(f'round {number}: {len(severe)} blocker/major, {len(findings) - len(severe)} minor')
+    write_json(record / 'reviewed-fingerprint.json', before)
+    save_output(record, f"{call_name('review', number)}.json", result, unsent=unsent,
+                reviewed_plan=state['hashes']['plan'],
+                stage='responding' if left and number < allowed_rounds(state, 'review') else 'reviewed')
+    print(f'round {number}: {len(severe)} blocker/major, {len(findings) - len(severe)} minor, '
+          f'{len(left) - len(severe)} earlier still open')
 
 
 def cmd_submit(args) -> None:
@@ -925,7 +1053,7 @@ def cmd_submit(args) -> None:
         path = Path(pending['folder']) / role / 'answer.json'
         try:
             result = {'data': tt_agents.parse_answer(path, kind, 'the subagent')}
-            if stage == 'review-2':
+            if parse_call(stage)[0] == 'review' and parse_call(stage)[1] > 1:
                 tt_agents.require_prior(result['data'], pending['prior'])
         except TeamTaskError as exc:
             # No outside call is at stake, so the same subagent may correct its own answer.
@@ -942,10 +1070,10 @@ def cmd_submit(args) -> None:
         drop_pending(record)
     if stage == 'propose':
         finish_propose(record)
-    elif stage == 'debate':
-        finish_debate(record, result['data'])
+    elif parse_call(stage)[0] == 'debate':
+        finish_debate(record, parse_call(stage)[1], result['data'])
     else:
-        finish_review(record, int(stage[-1]), result['data'], before, pending['unsent'])
+        finish_review(record, parse_call(stage)[1], result['data'], before, pending['unsent'])
 
 
 # --- report and close ----------------------------------------------------------------------
@@ -970,7 +1098,8 @@ def listed(names: list[str]) -> str:
 def report_key(record: Path, state: dict) -> str:
     """Identifies what a report describes, so that an outdated one cannot close the task."""
     plan = [sha(p) for p in (record / 'plan.md', record / 'adoptions.json') if p.is_file()]
-    parts = [plan, state['stage'], state['stopped'], state['pending'], state['calls'], state['tests'], code_state(state)]
+    parts = [plan, state['stage'], state['stopped'], state['pending'], state['calls'], state.get('extra'),
+             state['tests'], code_state(state), state['hashes'].get('plan'), state.get('reviewed_plan')]
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode('utf-8')).hexdigest()
 
 
@@ -981,12 +1110,26 @@ def count_calls(state: dict) -> str:
     return f"外部呼叫 {used['cli']} 次" + (f"，Claude subagent {used['subagent']} 次" if used['subagent'] else '')
 
 
+def count_rounds(state: dict) -> str:
+    extra = sum(max(0, rounds_done(state, kind) - limit) for kind, limit in limits_of(state).items())
+    return (f"辯論 {rounds_done(state, 'debate')} 次，審查 {rounds_done(state, 'review')} 輪"
+            + (f'，其中你同意加跑 {extra} 次' if extra else ''))
+
+
 def irregularities(record: Path, state: dict) -> list[str]:
     """Everything that makes the result less than a complete review of the current code."""
     found = []
-    if state['stage'] != 'reviewed':
-        reason = state['stopped']['reason'] if state['stopped'] else f"目前階段是 {state['stage']}"
+    if state['stage'] != 'reviewed' or state['stopped'] or state['pending']:
+        reason = (state['stopped']['reason'] if state['stopped'] else
+                  '還在等 subagent 回答' if state['pending'] else f"目前階段是 {state['stage']}")
         found.append(f'- 流程中途停止，審查沒有完成：{reason}')
+    awaited = (state['pending'] or {}).get('stage')
+    for name in state['calls']:
+        if name.startswith('propose') or name == awaited or f'{name}.json' in state['hashes']:
+            continue
+        kind, number = parse_call(name)
+        what = f'第 {number} 次辯論' if kind == 'debate' else f'第 {number} 輪審查'
+        found.append(f"- {what}沒有取得結果：呼叫出錯或中途中斷。那一次送出的內容不能算 {label(state, 'codex')} 審查過或同意過")
     replaced = [ROLES[role] for role in ROLES if state['agents'][role] == 'subagent']
     if replaced:
         found.append(f"- 這次沒有安裝 {' 和 '.join(replaced)}，由 Claude subagent 代替。它和總管是同一家的模型，"
@@ -1001,6 +1144,8 @@ def irregularities(record: Path, state: dict) -> list[str]:
             same = False
         if not same:
             found.append('- `plan.md` 或 `adoptions.json` 在核准後被改過，與你核准的計畫不同')
+        if rounds_done(state, 'review') and state['hashes']['plan'] != reviewed_plan(state):
+            found.append('- 計畫在最後一次審查後重新核准過，程式碼還沒有依新計畫審查')
     current, reviewed = code_state(state), record / 'reviewed-fingerprint.json'
     if current is None:
         found.append(f"- worktree 已經不存在：`{state['root']}`")
@@ -1026,23 +1171,32 @@ def cmd_report(args) -> None:
         except TeamTaskError as exc:
             decide.append(f'- 紀錄有問題：{exc}')
             return None
-    reviews = [load(read_output, state, f'review-{n}.json') or {'findings': [], 'prior': []}
-               for n in (1, 2)]
-    findings = [f for data in reviews for f in data['findings']]
-    prior = {p['id']: p for p in reviews[1]['prior']}
-    actions = {}
-    if prior:
-        rows = load(lambda folder: read_json(folder / 'response-1.json', 'response')) or []
-        actions = {row['id']: row['action'] for row in rows}
+    debates = rounds_done(state, 'debate')
+    debate = load(read_output, state, f"{call_name('debate', debates)}.json") if debates else None
+    if debate and debate['verdict'] == 'disagree':
+        head = (f'核准計畫時 {reviewer} 仍有不同意見，請確認裁決已落實' if 'plan' in state['hashes']
+                else f'{reviewer} 仍不同意計畫')
+        decide.append(f"- {head}：{'、'.join(p['topic'] for p in debate['points']) or '沒有說明'}")
+    findings, prior, actions = [], {}, {}  # prior and actions keep what the latest round said about each finding
+    for number in range(1, rounds_done(state, 'review') + 1):
+        data = load(read_output, state, f'review-{number}.json') or {'findings': [], 'prior': []}
+        findings += data['findings']
+        if number == 1:
+            continue  # nothing earlier to settle; an answer that claims so would hide its own finding
+        prior.update({p['id']: {**p, 'round': number} for p in data['prior']})
+        if data['prior']:
+            rows = load(lambda folder: read_json(folder / f'response-{number - 1}.json', 'response')) or []
+            actions.update({row['id']: row['action'] for row in rows})
     for finding in (f for f in findings if f['severity'] in SEVERE):
         answer = prior.get(finding['id'])
         if not answer or answer['status'] == 'unresolved':
-            extra = f" {reviewer} 第二輪：{answer['reason']}" if answer else ''
+            extra = f" {reviewer} 第 {answer['round']} 輪：{answer['reason']}" if answer else ''
             decide.append(describe(finding) + extra)
         elif actions.get(finding['id']) == 'fixed':
-            fixed.append(describe(finding))
+            fixed.append(describe(finding) + f"（第 {answer['round']} 輪確認）")
         else:
-            fixed.append(describe(finding) + f"（未修改：Claude 反駁，{reviewer} 接受。{answer['reason']}）")
+            fixed.append(describe(finding) + f"（未修改：Claude 反駁，{reviewer} 在第 {answer['round']} 輪接受。"
+                                             f"{answer['reason']}）")
     tests = '尚未執行'
     if state['tests']:
         passed = '通過' if state['tests']['code'] == 0 else f"失敗（exit {state['tests']['code']}）"
@@ -1055,7 +1209,7 @@ def cmd_report(args) -> None:
     if state['omp'] == 'absent':
         adopted.append(f"- {label(state, 'omp')} 缺席：呼叫失敗或回覆不能用，這次沒有它的意見。原因：{state['omp_error']}")
     minors = [describe(f) for f in findings if f['severity'] == 'minor']
-    text = f"# 報告：{state['title']}\n\n{count_calls(state)}。\n"
+    text = f"# 報告：{state['title']}\n\n{count_calls(state)}。{count_rounds(state)}。\n"
     for head, lines in (('需要你決定的事', decide), ('已修正的重大問題', fixed), ('測試結果', [tests]),
                         ('未處理的 minor', minors), ('各 AI 被採納的意見', adopted)):
         text += f'\n## {head}\n\n' + ('\n'.join(lines) or '沒有') + '\n'
@@ -1084,6 +1238,7 @@ def cmd_close(args) -> None:
 def cmd_status(args) -> None:
     record, state = find_task()
     print(f"record: {record}\nworktree: {state['root']}\nstage: {state['stage']}\ncalls: {state['calls']}")
+    print('rounds: ' + ', '.join(f'{kind} {rounds_done(state, kind)}/{allowed_rounds(state, kind)}' for kind in LIMITS))
     if state['pending']:
         print(dispatch_text(state))
     if state['stopped']:
@@ -1103,6 +1258,9 @@ def parser() -> argparse.ArgumentParser:
     retry = sub.add_parser('allow-retry')
     retry.add_argument('--stage', required=True)
     retry.add_argument('--quote', required=True)
+    more = sub.add_parser('allow-more')
+    more.add_argument('--kind', choices=tuple(LIMITS), required=True)
+    more.add_argument('--quote', required=True)
     submit = sub.add_parser('submit')
     submit.add_argument('--role', choices=tuple(ROLES), required=True)
     submit.add_argument('--failed', metavar='REASON')
@@ -1114,6 +1272,7 @@ def parser() -> argparse.ArgumentParser:
 
 COMMANDS = {'check': cmd_check, 'start': cmd_start, 'approve': cmd_approve, 'propose': cmd_propose,
             'debate': cmd_debate, 'review': cmd_review, 'submit': cmd_submit, 'allow-retry': cmd_allow_retry,
+            'allow-more': cmd_allow_more,
             'report': cmd_report, 'close': cmd_close, 'status': cmd_status}
 
 
@@ -1141,7 +1300,7 @@ def main(argv: list[str] | None = None) -> int:
             if state['stopped']:
                 print('next: show report.md to the user and wait for the decision')
             elif not state['pending']:
-                print(f"next: {NEXT[state['stage']]}")
+                print(f"next: {next_step(state)}")
             elif args.command == 'submit':
                 print('still awaited: ' + ' ; '.join(f'submit --role {r}' for r in state['pending']['roles']))
             elif args.command != 'status':
