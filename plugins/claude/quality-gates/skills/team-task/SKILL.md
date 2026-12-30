@@ -1,6 +1,6 @@
 ---
 name: team-task
-description: Use when the user types /quality-gates:team-task <purpose> (or /team-task) to run one task with several AIs. Claude Code leads and is the only one that edits files; Codex proposes, debates the plan once and reviews the code for at most two rounds; omp adds one proposal. A new Claude subagent replaces Codex or omp when it is not installed. The user approves the brief and the plan and makes the final call.
+description: Use when the user types /quality-gates:team-task <purpose> (or /team-task) to run one task with several AIs. Claude Code leads and is the only one that edits files; Codex proposes, debates the plan at most twice and reviews the code for at most four rounds; omp adds one proposal. A new Claude subagent replaces Codex or omp when it is not installed. The user approves the brief and the plan and makes the final call.
 compatibility: Designed for Claude Code on macOS or Linux. Requires git, python3 and gitleaks or trufflehog. Codex CLI and omp are recommended.
 allowed-tools: Agent, Bash, Read, Write, Edit
 disable-model-invocation: true
@@ -36,20 +36,34 @@ disable-model-invocation: true
      `[{"idea_id": "codex-1", "source": "codex", "adopted": true, "reason": "…"}]`
 
    只有 omp 提出、沒有證據的意見，不能擋下計畫。
-7. **辯論：** `tt debate`，Codex 只回應一次。依 `debate.json` 修改計畫，或保留原案並寫明理由。
+7. **辯論：** `tt debate`，最多自動兩次。Codex 同意就到下一步。不同意而且還有次數時，依結果
+   （`debate.json`，第二次起是 `debate-N.json`）修改 `plan.md`，或在裡面寫明不改的理由，再執行一次 `tt debate`；計畫完全沒動會被拒絕。
+   第一次辯論完成後，使用者隨時可以決定不再辯論，或在後面的辯論出錯時直接裁決，這時跳到第 8 步。
+   正在等 subagent 回答時要先等它完成，或用 `submit --role codex --failed "<原因>"` 結束等待。
 8. **【需要使用者】核准計畫：** 給使用者看計畫，逐項列出剩餘分歧與你的建議，請使用者裁決。
    把裁決寫進 `plan.md`，再執行 `tt approve plan --quote "<使用者原話>"`。
 9. **實作：** 照計畫修改並測試。計畫需要改變時，先停下來說明，取得同意後再執行一次 `approve plan`。
-10. **第一輪審查：** `tt review`。沒有 `blocker` 或 `major` 就跳到第 12 步。
-11. **修正與第二輪：** 逐項處理 `review-1.json` 的 `blocker` 與 `major`，在 `response-1.json` 寫
-    陣列，例如 `[{"id": "R1-1", "action": "fixed", "evidence": "…"}]`。`action` 是 `fixed` 或 `disputed`，
-    兩者都要附證據：測試結果或程式碼位置。
-    `minor` 不自動修改。再執行一次 `tt review`；之後沒有第三輪。
+10. **審查：** `tt review`，最多自動四輪。沒有未解決的 `blocker` 或 `major` 就跳到第 12 步。
+11. **修正與下一輪：** 第 N 輪之後，逐項處理還沒解決的 `blocker` 與 `major`，包含前幾輪留下來的，在
+    `response-N.json` 寫陣列，例如 `[{"id": "R1-1", "action": "fixed", "evidence": "…"}]`。`action` 是 `fixed`
+    或 `disputed`，兩者都要附證據：測試結果或程式碼位置。`minor` 不自動修改。然後再執行一次 `tt review`。
+    四輪用完仍有重大問題時，直接到第 12 步，使用者同意加跑之前不要繼續修正。
 12. **【需要使用者】裁決：** `tt report`，把 `report.md` 給使用者看。使用者決定後執行
-    `tt close --decision "<使用者原話>"`。報告之後若又改了檔案，要重跑 `report` 並再給使用者看。
-    Commit 要另外取得同意。
+    `tt close --decision "<使用者原話>"`。Commit 要另外取得同意。
 
-中斷後用 `tt status` 看目前進度。
+審查通過後，只要又改了程式碼或計畫，**必須先再執行一次 `tt review`，才能 `report`**，這也算在四輪之內。
+計畫有改就先重新 `approve plan`。報告之後才改的也一樣，審查後要重出報告並再給使用者看。測試一直失敗而無法送審時，
+才直接出報告，並說明哪些檔案沒有審查過。
+
+中斷後用 `tt status` 看目前進度和已用的次數。用舊版開始的任務維持辯論一次、審查兩輪。
+
+### 次數用完之後
+
+辯論用完仍有分歧，或審查用完仍有重大問題、通過後又有變動時，先把情況告訴使用者。使用者明確要求再跑一次，才執行：
+
+`tt allow-more --kind debate|review --quote "<使用者原話>"`
+
+每次同意只加一次。呼叫出錯或中斷時不要用它，改用下面的 `allow-retry`。
 
 ## 沒有安裝 Codex 或 omp
 
@@ -58,7 +72,7 @@ disable-model-invocation: true
 角色由 subagent 代替時，`propose`、`debate`、`review` 準備好資料就停下來，印出要給每個 subagent 的一句話：
 
 1. 用 Agent 工具為每一句各開一個全新的 subagent（`general-purpose`）。有兩個就同時開。不要用 fork，也不要沿用
-   先前的 subagent，因為它們看過你的想法。
+   先前的 subagent，因為它們看過你的想法。每一次辯論、每一輪審查都要開新的。
 2. 只送出印出的那一句。不要加上你的意見、摘要或提示。
 3. 結束後執行 `tt submit --role codex` 或 `tt submit --role omp`。答案格式不符時，請同一個 subagent 修正，
    不要自己改。它無法回答時用 `--failed "<原因>"`：omp 記為缺席，codex 則停止任務。
@@ -109,12 +123,13 @@ mkdir -p ~/.codex-team-task && CODEX_HOME=~/.codex-team-task codex login
 
 | Exit code | 意思 | 處理 |
 | --- | --- | --- |
-| 2 | 順序、格式或前提不符 | 照訊息修正 |
+| 2 | 順序、次數、格式或前提不符 | 照訊息修正。次數用完時先問使用者 |
 | 3 | 疑似秘密，或掃描沒有完成；沒有送出任何資料 | 告訴使用者檔案位置，不顯示內容。要增加排除路徑，就 `report`、`close` 後用新的任務單重來。Go 的 `go.sum` 可能被誤判，可以排除 |
 | 4 | 測試失敗；沒有呼叫 | 回報失敗的測試。開工前就失敗時，由使用者決定怎麼處理 |
 | 5 | Codex 或它的替代者逾時、出錯、格式錯誤，或呼叫期間有檔案變動 | 停止並回報，不能當成通過 |
 
 Exit code 5 之後，只有使用者同意，才能執行 `tt allow-retry --stage <階段> --quote "<使用者原話>"` 再試一次。
+出錯的是第二次以後的辯論時，使用者也可以不重試，直接 `approve plan`。
 例外是隔離檢查失敗：當時還沒呼叫，也沒用掉次數，所以回報失敗的項目，處理好後直接重跑原指令。
 要結束就執行 `tt report` 與 `tt close`。
 

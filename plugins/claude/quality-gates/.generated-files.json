@@ -2,15 +2,15 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "e0436ac1ef71772b2cba345a3465c33941ff438418d773b20e7bede8e40a9b47"
+      "sha256": "99a1a83bb9e3aa7160da72ed94d8c839db2f3610079f9b9c88b0fa00d84f1ad8"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "126a3749564a47e1c64f28b25a4a52f7b2b4aef223bbfe6303e697e31662fa78"
+      "sha256": "24ae05ad0ff0a2a6ecbe5495bf85a0b2a783303de2e28249f10501010c4c792d"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "eb35999adc5a54e86fdc200bc557dccde6fa3bbe17358b8fdd5a0b7e141a6fcd"
+      "sha256": "1f84ab5a6a30ba676272534cd8b12253cfccbb5d25b43e0b396fc94541035836"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -102,19 +102,19 @@
     },
     "skills/team-task/SKILL.md": {
       "mode": 420,
-      "sha256": "fdf30780c0d10a1a05944a76e12e9bfb8ba8fcf9746d066e35cebe6f3a91e5d0"
+      "sha256": "3284670db91eded656fed8e8012e1400fba2154c672d2436669ccb187cde9634"
+    },
+    "skills/team-task/prompts/code-followup.md": {
+      "mode": 420,
+      "sha256": "9805a941f59f407adffb3eed316f0f7d69c8061756ff5eb1aaeafc0c86d36bf4"
     },
     "skills/team-task/prompts/code-round1.md": {
       "mode": 420,
       "sha256": "74c5b36bfb25938e402e9205cbf3a5d4c1851799be5f1f283a429ec79a17a460"
     },
-    "skills/team-task/prompts/code-round2.md": {
-      "mode": 420,
-      "sha256": "a9e051b1585f627d7b5a462583b476804ff2c9c54d98ac2db2e659ade061810f"
-    },
     "skills/team-task/prompts/debate.md": {
       "mode": 420,
-      "sha256": "39307d6f47c8f6e545d81636e66fb84f30b0ed5013864b17528d085a82dab56b"
+      "sha256": "fe9c5ceda43a524294db9fae641223e360f679783c580f6ce61147ee790977e4"
     },
     "skills/team-task/prompts/proposal.md": {
       "mode": 420,
@@ -154,7 +154,7 @@
     },
     "skills/team-task/scripts/team_task.py": {
       "mode": 420,
-      "sha256": "760af9bc32ffc0176202e315cd4aa49f6af86cfb0b895ff1a904cc8dac50e216"
+      "sha256": "88952a41e4ef03fa4e6c6fbed6bd359baf1409930815f6b11926ecafadc1ad49"
     },
     "skills/team-task/scripts/tt_agents.py": {
       "mode": 420,

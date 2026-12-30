@@ -6,7 +6,7 @@ import subprocess
 import sys
 import unittest
 
-from team_task_support import FAKE_SECRET, GITLEAKS, ROOT, RepoCase
+from team_task_support import BRIEF, FAKE_SECRET, GITLEAKS, ROOT, RepoCase
 
 
 class CheckTests(RepoCase):
@@ -286,14 +286,40 @@ class ApprovalTests(RepoCase):
         self.assertIn('repo', self.refused(2, 'approve', 'brief', '--quote', 'ok'))
 
 
+class LimitTests(RepoCase):
+    def test_new_task_stores_the_limits_and_the_brief_names_them(self):
+        text = (self.start() / 'brief.md').read_text(encoding='utf-8')
+        self.assertEqual(self.state()['limits'], {'debate': 2, 'review': 4})
+        self.assertEqual(self.state()['extra'], {})
+        for words in ('最多 7 次', '辯論最多 2 次', '審查最多 4 輪', '最多 8 次外部呼叫'):
+            self.assertIn(words, text)
+        self.assertIn('debate 0/2, review 0/4', self.ok('status'))
+
+    def test_record_without_limits_keeps_the_old_ones(self):
+        import team_task
+        self.assertEqual(team_task.limits_of({}), {'debate': 1, 'review': 2})
+        self.assertEqual(team_task.allowed_rounds({'extra': {'review': 1}}, 'review'), 3)
+        agents = {'codex': 'cli', 'omp': 'cli'}
+        text = team_task.render_brief(BRIEF, agents, team_task.limits_of({}), outgoing=True)
+        self.assertIn('最多 4 次', text)
+        self.assertIn('最多 5 次外部呼叫', text)
+
+    def test_call_names_keep_every_digit(self):
+        import team_task
+        for name, call in (('debate', ('debate', 1)), ('debate-2', ('debate', 2)), ('review-10', ('review', 10))):
+            self.assertEqual(team_task.parse_call(name), call)
+            self.assertEqual(team_task.call_name(*call), name)
+
+
 class CallCounterTests(RepoCase):
     def test_reserve_call_persists_before_spawn_and_refuses_repeats(self):
         import team_task
         record = self.start()
-        for number, stage in enumerate(('propose', 'debate', 'review-1', 'review-2'), 1):
+        stages = ('propose', 'debate', 'debate-2', 'review-1', 'review-2', 'review-3', 'review-4')
+        for number, stage in enumerate(stages, 1):
             self.assertEqual(team_task.reserve_call(record, stage), number)
             self.assertEqual(self.state()['calls'][stage], 1)
-        for stage in ('propose', 'review-2', 'review-3'):
+        for stage in ('propose', 'review-4', 'review-5', 'debate-3', 'review-0', 'other'):
             with self.assertRaises(team_task.TeamTaskError) as caught:
                 team_task.reserve_call(record, stage)
             self.assertEqual(caught.exception.code, 2)

@@ -2,15 +2,15 @@
   "files": {
     ".codex-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "2c39b8ae9466b053f9f74de25d234a2c5063ecfe84b874000ea55e1277018455"
+      "sha256": "f1e38b43e3c2cbf9e382b95786157f2078aa861619a560ec84eaa8b3c33a5cfb"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "126a3749564a47e1c64f28b25a4a52f7b2b4aef223bbfe6303e697e31662fa78"
+      "sha256": "24ae05ad0ff0a2a6ecbe5495bf85a0b2a783303de2e28249f10501010c4c792d"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "541cc34932c94116b997f46109f2a84799cfac9e5b1a4570748b79255883a1ef"
+      "sha256": "2f6c12cd4dc0a1be5c02a8365c66d88908927d7b50936e670f44a71896cb705f"
     },
     "hooks/hooks.json": {
       "mode": 420,

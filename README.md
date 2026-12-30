@@ -196,10 +196,10 @@ One AI that plans, writes and reviews its own work misses its own blind spots. `
 | Role | Who | What it does |
 |------|-----|--------------|
 | Lead | Claude Code | Runs the task and is the only one that edits files |
-| Second opinion | Codex | Proposes, debates the plan once, reviews the code for at most two rounds |
+| Second opinion | Codex | Proposes, debates the plan at most twice, reviews the code for at most four rounds |
 | Extra idea | omp, a command-line tool that lets you choose the model | Proposes once |
 
-- **You decide.** You approve the brief, which lists the data to be sent, the models and the number of calls, and later the plan. A task makes at most 5 outside calls, plus any retry you agree to. It never commits by itself.
+- **You decide.** You approve the brief, which lists the data to be sent, the models and the number of calls, and later the plan. A task makes at most 8 outside calls and stops early when nothing serious is left. More rounds and retries happen only when you agree. (Before `quality-gates` 0.4.0 the limit was 5 calls.) It never commits by itself.
 - **Your data.** The other AIs get a copy of the project that was scanned for secrets, without `.env` files and the paths you exclude. A secret scan does not recognize personal or customer data, so exclude those paths yourself, and check that your company allows the code to go to these services.
 - **Missing tools.** If Codex or omp is not installed, a new Claude subagent takes its place, and the report says so.
 
