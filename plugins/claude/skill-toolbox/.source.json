@@ -1,5 +1,5 @@
 {
-  "catalog_sha256": "51c0a1609c1778dec65547b6bc87a5abc7a40596b2c41edde65880efabed7c96",
+  "catalog_sha256": "beefd946eddf929765fd4c0542024ef9f1952c9d860ea8f68732791cb7d7bbdf",
   "contracts_sha256": "75c99ca57e6f47a514dc1cf8c2d2a14c0d93b93368905150b86fb4410be9c3f7",
   "package": {
     "dependencies": [
@@ -72,7 +72,7 @@
     "skill-router/SKILL.md": "6480a4ec73e72f0f4b35a08df39d1c7e4825d0b19ecb1963642e164e77e84868",
     "skill-router/agents/openai.yaml": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "skill-router/scripts/superpowers_fallback_hook.py": "000b9f68699eac194a184544e38a37fcc927c95d535301d8fe0ede73fc80a0ce",
-    "skill-router/skill-registry.yaml": "0a38a382f37d87d6f8148c90cf56d63133bdd089006adc29e6bef71959913924",
+    "skill-router/skill-registry.yaml": "6bef53f7800efd04e11b66810bd9a7c35ce6861930a475957f6a7c6bf817d9d5",
     "skill-sync/SKILL.md": "053fd904f5b18ca7b88458329243ccbd84e43fbd481995d45d32f8c13581fc52",
     "skill-sync/agents/openai.yaml": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
     "skill-sync/scripts/sync.sh": "91dadec06f2b0bbedf220d559fc28e45dde2e7dd6699b5c28c5d93097313148a"

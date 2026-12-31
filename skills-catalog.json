@@ -30,6 +30,7 @@
     {"id":"presentation-planner","category":"content-generation","lifecycle":"promoted","invocation_intent":"model","surfaces":{"routable":true,"listed_in_readme":false,"sync":true}},
     {"id":"qa-to-notes","category":"content-generation","lifecycle":"personal","invocation_intent":"user","surfaces":{"routable":true,"listed_in_readme":false,"sync":true}},
     {"id":"raise-the-bar","category":"design-planning","lifecycle":"experimental","invocation_intent":"user","surfaces":{"routable":true,"listed_in_readme":false,"sync":true}},
+    {"id":"goal-preflight","category":"design-planning","lifecycle":"experimental","invocation_intent":"user","surfaces":{"routable":true,"listed_in_readme":false,"sync":false}},
     {"id":"team-task","category":"design-planning","lifecycle":"experimental","invocation_intent":"user","surfaces":{"routable":true,"listed_in_readme":false,"sync":false}},
     {"id":"repo-sync","category":"productivity-tracking","lifecycle":"promoted","invocation_intent":"model","surfaces":{"routable":true,"listed_in_readme":false,"sync":true}},
     {"id":"report-generator","category":"content-generation","lifecycle":"personal","invocation_intent":"user","surfaces":{"routable":true,"listed_in_readme":false,"sync":true}},
