@@ -4,13 +4,19 @@
 本機產生檔：`.claude-plugin/types/claude-code/index.d.ts`，第一行標示 2.1.288。`agent.list`、`process.run`、`session.cwd` 依 2.1.310 的型別檔整理（見下）；`$.store`、`$.session.model()`、`$.session.usage()`、`turn.step` 依 2.1.312 的型別檔整理。2.1.288 未確認有這些項目。0.7.0 起目標版本是 2.1.357，`$.state.get` 的 `mode` 與 `StatusLine` render 依 2.1.357 的型別檔與實測整理。
 
 - `model.complete(request, { signal? })`：回傳 `ModelCompleteResult`；成功有 `isAnswered/text/usage`，失敗有 `isAnswered: false/reason/usage`。可設定 `maxTokens/timeoutMs`；拒絕送出的請求可能 reject。
+  - `maxTokens` 上限是模型的輸出上限與 64000 取較小者，超過會被拒絕（型別檔）。官方文件的模型總覽（2026-12-31 查）列出 Haiku 5.5 是 128K、Haiku 4.5 是 64K，所以筆記匯出最多要求 64000。結果沒有 stop reason，是否被截斷要用 `usage.output_tokens` 判斷。
+  - 請求物件用變數傳入時，`claude plugin validate` 的呼叫清單會多列 `$.model.fork`（它無法排除 `from`），所以欄位要直接寫在呼叫處。
 - `session.messages()`：主對話的 `role/text/toolUses/toolResults?`，沒有穩定 row id；初次重建產生本地來源識別。即時 `session.append` 有 `uuid/door/origin/agentId?/message.content`，可識別追加列與子代理。
 - `tool.call`：工具參數在事件頂層，帶 `tool_use_id` 與可選 `agentId`；結果有 `deny` 或 `result/text?/isError?`。拒絕與一般工具失敗須分開；無結構化取消訊號時，不能從錯誤文字自信判定取消。
 - `session.end`：帶 reason、sessionId、resume。`clear/resume` 後程序仍存活；不能假設 `session.start` 再次執行。0.4.7 起不用 `classic.SessionStart`：有 managed settings 的機器上，內建 `cc-plugin-sec-default` 會讓 `classic.*` 繞過使用者裝的 plugin（2.1.304 起實際看到）。改以 `$.session.id()` 是否變動判斷新對話：`session.end` 之後等 id 換掉；沒有 `session.end` 而 id 換了（fork）就重設。
 - `$.session.cwd()`：回傳目前工作目錄的字串（型別 `string`）。
 - `$.process.run(argv, init?)`：回傳 `{ exitCode, stdout, stderr }`；`init` 可帶 `cwd`、`env`、`stdin`、`timeoutMs`。本外掛只跑一個唯讀指令 `git --no-optional-locks rev-parse --path-format=absolute --git-dir --git-common-dir --abbrev-ref HEAD`，`timeoutMs` 為 2000。目錄輸出若不是絕對路徑，面板顯示「無法讀取」，不猜測。
 - `$.agent.list()`：回傳 `AgentInfo[]`，欄位有 `id`、`type`、`description`、`status`；沒有時間欄位。`status` 為 pending、running、waiting、idle、completed、failed、killed 其中之一。
-- `$.store`：Quick Notes 用的 `get`、`set`、`delete`。key 是 `notes:<git 共用目錄>`；不在 git 裡時是 `notes-cwd:<目錄>`。值是字串；`get` 沒有資料時回傳 undefined（視為空筆記），非字串視為讀取失敗、不覆寫。整個 store 上限 4 MiB。實機讀寫尚未驗證（第 9 項）。
+- `$.store`：Quick Notes 用的 `get`、`set`、`delete`、`keys`。key 是 `notes:<git 共用目錄>`；不在 git 裡時是 `notes-cwd:<目錄>`。值是字串；`get` 沒有資料時回傳 undefined（視為空筆記），非字串視為讀取失敗、不覆寫。整個 store 上限 4 MiB。
+  - 兩邊都改過、還沒選的文字放在 `notes-draft:<筆記的 key>#<隨機 id>`，值也是字串。路徑可能含 `#`，所以用最後一個 `#` 分開。
+  - `get(key, { isVersioned: true })` 回 `{ value, version }`，沒有值時 `version` 是 0。版本號不會遞增，只能比較是否相同；沒帶 `ifVersion` 的寫入也會改變它（2026-12-31 在 2.1.358 用兩個真實 session 測過）。型別檔另外寫到，沒有寫入時它也可能改變，所以條件不符但文字沒變時會再試。
+  - `set`／`delete` 帶 `{ ifVersion }`：不符時不丟錯、不寫入，回 `{ isSet: false, version }`／`{ isDeleted: false, version }`（同上，實測過）。
+  - 沒有變更通知，另一個 session 的寫入要自己再讀一次才會知道。
 - `$.session.model()`：回傳目前模型字串。讀取失敗時保留上次的值，不清空。
 - `$.state.get({ plugin: 'engine', key: 'mode' })`：`.value` 是目前的權限模式字串。每個 tick 讀一次，失敗顯示「未知」。
 - `$.state.get`／`$.state.set({ plugin: 'attention-mod', key: 'ui' })`：收起、關閉、頁碼，型別在 `types/index.d.ts`。改設定造成的重載後還在；`/clear` 會清空（2.1.358 實測），所以綁到新 session 後要再存一次；全新的 session 是 `undefined`；`--resume` 後是否還在沒有驗證。
