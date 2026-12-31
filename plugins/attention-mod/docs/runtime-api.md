@@ -5,6 +5,7 @@
 
 - `model.complete(request, { signal? })`：回傳 `ModelCompleteResult`；成功有 `isAnswered/text/usage`，失敗有 `isAnswered: false/reason/usage`。可設定 `maxTokens/timeoutMs`；拒絕送出的請求可能 reject。
   - `maxTokens` 上限是模型的輸出上限與 64000 取較小者，超過會被拒絕（型別檔）。官方文件的模型總覽（2026-12-31 查）列出 Haiku 5.5 是 128K、Haiku 4.5 是 64K，所以筆記匯出最多要求 64000。結果沒有 stop reason，是否被截斷要用 `usage.output_tokens` 判斷。
+  - Haiku 5.5 沒有指定 `thinking` 時會思考，思考算在 `maxTokens` 與 `usage.output_tokens` 裡（官方 Thinking configuration，2026-12-31 查）。`thinking:false` 不會寫進送出的請求，`effort` 會；送出的 `max_tokens` 比要求的多 2048（2.1.358，用本機假 API 看到的）。
   - 請求物件用變數傳入時，`claude plugin validate` 的呼叫清單會多列 `$.model.fork`（它無法排除 `from`），所以欄位要直接寫在呼叫處。
 - `session.messages()`：主對話的 `role/text/toolUses/toolResults?`，沒有穩定 row id；初次重建產生本地來源識別。即時 `session.append` 有 `uuid/door/origin/agentId?/message.content`，可識別追加列與子代理。
 - `tool.call`：工具參數在事件頂層，帶 `tool_use_id` 與可選 `agentId`；結果有 `deny` 或 `result/text?/isError?`。拒絕與一般工具失敗須分開；無結構化取消訊號時，不能從錯誤文字自信判定取消。
@@ -29,6 +30,7 @@
 - 測試 kit：host 對 `$` 的回答要包成 `{ value }`，`process.run` 也一樣；裸物件會讓 hook 被跳過（`returned neither { value } nor { deny }`）。`tests/fixtures.ts` 的 `host()` 已包好。
 - `$` 呼叫本身沒有等待上限，等待時間也不算進 hook 的執行額度，`$.clock` 的等待例外（型別檔寫的，未實測），要有期限得自己計時。
 - `clock.after/every` 回傳有 cancel 方法的計時器；`after` 只用在啟動的 2 秒期限；模型呼叫僅從背景 callback 開始。
+- `Input` 在終端機按 Enter 後會自己清空，不觸發 `change`；清空後再按 Enter 會送出空字串。畫同樣的 `value` 不會補回，緊接著的兩次繪製可能只畫後一次（2.1.358 實測）。`ui.key` 不呼叫 `next` 就能先收下按鍵，但一次讀進多個按鍵、貼上，或 50 毫秒內沒回答時不適用（型別檔）。
 - `ui.open` 回傳 isPlaced 與可選 reason，不保證自動面板已放置；不傳 focus: true。`ui.render` Pane 的 requestId 對應面板 id。
 - `ui.render` AskUserQuestion 確認問題已呈現；`tool.call` 結束時解除對應等待。權限路由 ask 不能直接視為人工等待，只標「等待狀態不明」。0.4.7 起不再聽 `classic.Notification`（理由同上），所以不會再標成「有權限通知」。
 

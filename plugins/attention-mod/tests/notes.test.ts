@@ -1,5 +1,5 @@
 import {test,expect} from 'claude-code/testing';
-import {NOTE_LIMIT,IDLE_MS,RETRY_MS,createNotes,keyFor,draftKey,isDraftOf,entryOf,beginRead,loaded,loadFailed,edit,editSeen,observed,pickSeen,keepMine,keepTheirs,raiseWaiting,isKept,nextStep,saved,draftSaved,writeFailed} from '../hooks/notes.js';
+import {NOTE_LIMIT,IDLE_MS,RETRY_MS,createNotes,keyFor,draftKey,isDraftOf,entryOf,beginRead,loaded,loadFailed,edit,editSeen,afterEnter,observed,pickSeen,keepMine,keepTheirs,raiseWaiting,isKept,nextStep,saved,draftSaved,writeFailed} from '../hooks/notes.js';
 
 const entry=(text,version=1)=>({text,version});
 const ready=(text='',version=1)=>loaded(beginRead('k'),entry(text,version));
@@ -174,4 +174,20 @@ test('the next waiting text is not raised in the same go as a choice', ()=>{
   const waiting=loaded(beginRead('k'),entry('main'),[{key:'d1',text:'first',version:2}]);
   expect(nextStep(waiting,0,true)).toBe('none');
   expect(nextStep(waiting,0,false)).toBe('raise');
+});
+
+// After Enter the terminal's field holds either the whole note or only what was typed since (the tail).
+for(const [what,tail,value,text,left] of [
+  ['more behind the note','','one two!','one two!',null],['more in the middle','','one, two','one, two',null],
+  ['the last character removed','','one tw','one tw',null],
+  ['typed in the empty field','','abc','one twoabc','abc'],['typed in the empty field, as the note starts','','on','one twoon','on'],
+  ['Enter in the empty field','','','one two',''],
+] as const) {
+  test(`after Enter on "one two", ${what}`, ()=>{ expect(afterEnter({text:'one two',tail},value)).toEqual({text,tail:left}); });
+}
+
+test('after Enter, what follows the first character is still told apart', ()=>{
+  expect(afterEnter({text:'one twoo',tail:'o'},'on')).toEqual({text:'one twoon',tail:'on'});
+  expect(afterEnter({text:'one twoo',tail:'o'},'')).toEqual({text:'one two',tail:''});
+  expect(afterEnter({text:'one twoo',tail:'o'},'one twoon')).toEqual({text:'one twoon',tail:null});
 });

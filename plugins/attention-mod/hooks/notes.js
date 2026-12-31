@@ -88,6 +88,26 @@ export function editSeen(notes, seen, text, now) {
   return edit({...seen, waiting}, text, now);
 }
 
+/**
+ * What the note is after an input that may come from a field Enter has emptied. The terminal clears it without a word, so
+ * the field holds either all of `text`, or only `tail`: what was typed since, which `text` already ends with. Returns the
+ * new {text, tail}, the tail null once the field is known to hold everything. When both fit, the smaller change wins: a
+ * wrong guess then doubles a piece of the note instead of dropping the rest of it.
+ */
+export function afterEnter({text, tail}, value) {
+  const isWhole = isOneEdit(text, value) && (value.length >= text.length || value.length - tail.length > text.length - value.length);
+  return isWhole ? {text: value, tail: null} : {text: text.slice(0, text.length - tail.length) + value, tail: value};
+}
+
+/** Whether `value` is `text` with one piece added or one piece taken out. */
+function isOneEdit(text, value) {
+  const most = Math.min(text.length, value.length);
+  let start = 0, end = 0;
+  while (start < most && text[start] === value[start]) start += 1;
+  while (end < most - start && text.at(-1 - end) === value.at(-1 - end)) end += 1;
+  return start + end === most;
+}
+
 /** Takes in what the store holds now, whether a poll found it or a write that missed. */
 export function observed(notes, entry) {
   // Both sides hold the same text, so there is nothing to pick.

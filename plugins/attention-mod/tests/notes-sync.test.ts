@@ -168,7 +168,7 @@ test('a read that began before a save does not bring the older text back',async(
   held=null;
   await type(pane,'mine','submit');
   release();
-  await h.clock.settle();
+  await h.clock.advance(100);
   expect(await noteText(pane)).toBe('mine');
   expect(h.storeNow()).toEqual({[KEY]:'mine'});
 });
@@ -266,4 +266,40 @@ test('a left text someone chose to keep stays in the store when that save missed
   await end($);
   expect(h.storeNow()[KEY]).toBe('main 2');
   expect(drafts(h).map(([,text])=>text)).toEqual(['left']);
+});
+
+// A real terminal empties the field on Enter without telling the mod; the test kit does not, so these send what it would.
+test('what is typed right after Enter goes behind the note instead of replacing it',async($,on)=>{
+  const {h,pane}=await openNotes($,on,{stored:'base'});
+  await Promise.all([type(pane,'base one','submit'),type(pane,' two')]);
+  await h.clock.advance(3000);
+  expect(h.storeNow()).toEqual({[KEY]:'base one two'});
+  expect(await noteText(pane)).toBe('base one two');
+});
+
+test('after Enter the field is drawn empty once and then with the whole note, so the host fills it again',async($,on)=>{
+  const {h,pane}=await openNotes($,on,{stored:'base'});
+  await type(pane,'base one','submit');
+  expect(await noteText(pane)).toBe('');
+  await h.clock.advance(100);
+  expect(await noteText(pane)).toBe('base one');
+  // One character on its own: the host left the field empty after all, so it still goes behind the note.
+  await type(pane,'x');
+  await type(pane,'xy');
+  await h.clock.advance(3000);
+  expect(h.storeNow()).toEqual({[KEY]:'base onexy'});
+  // Filled again, the field sends the whole note, and a removal is a removal.
+  await type(pane,'base onex');
+  await type(pane,'base');
+  await h.clock.advance(3000);
+  expect(h.storeNow()).toEqual({[KEY]:'base'});
+});
+
+test('typing after Enter does not write over a text another session saved in that moment',async($,on)=>{
+  const {h,pane}=await openNotes($,on,{stored:'base'});
+  h.other.write(KEY,'theirs');
+  await type(pane,'base one','submit');
+  await type(pane,'x');
+  await h.clock.advance(3000);
+  expect(Object.values(h.storeNow()).sort()).toEqual(['base onex','theirs']);
 });

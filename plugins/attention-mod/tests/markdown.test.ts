@@ -63,6 +63,9 @@ test('a reply that used every token it had is cut short, whatever it holds',()=>
 });
 
 test('the longest note stays within what one reply may ask for',()=>{
+  // What haiku spent on a note of this size, thinking included, must not read as a reply cut short.
+  const short='字'.repeat(140);
+  expect(acceptedLayout(short,answered(`- ${short}`,3353),layoutRequest(short).maxTokens)).toBe(`- ${short}`);
   const {maxTokens,timeoutMs}=layoutRequest('字'.repeat(32768));
   expect(maxTokens).toBe(64000);
   expect(timeoutMs).toBeLessThanOrEqual(600000);

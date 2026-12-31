@@ -13,7 +13,7 @@ import {EMPTY_TOKENS, addUsage, contextFill, shortModel} from './usage.js';
 import {statusSegments, segmentsAnsi, segmentsText, stripControls, styleRow} from './statusline.js';
 import {previewModel} from './preview.js';
 import {startupView} from './ui-state.js';
-import {createNotes, keyFor, draftKey, isDraftOf, entryOf, beginRead, loaded, loadFailed, editSeen, observed, pickSeen, keepMine, keepTheirs, raiseWaiting, isKept, nextStep, saved, draftSaved, writeFailed, NOTE_LIMIT, RETRY_MS} from './notes.js';
+import {createNotes, keyFor, draftKey, isDraftOf, entryOf, beginRead, loaded, loadFailed, editSeen, afterEnter, observed, pickSeen, keepMine, keepTheirs, raiseWaiting, isKept, nextStep, saved, draftSaved, writeFailed, NOTE_LIMIT, RETRY_MS} from './notes.js';
 import {layoutRequest, acceptedLayout} from './markdown.js';
 
 // How long the start waits for the stored view and Claude Code's theme together. A `$` call has no limit of its own.
@@ -609,7 +609,7 @@ async function copyNote($, {key, text}, surface) {
   try {
     const {system, prompt, maxTokens, timeoutMs} = layoutRequest(text);
     // Spelled out, so the calls inventory of `claude plugin validate` can tell that no conversation goes along.
-    const response = await $.model.complete({model:'haiku', system, prompt, maxTokens, timeoutMs});
+    const response = await $.model.complete({model:'haiku', system, prompt, maxTokens, timeoutMs, effort:'low'});
     layout = acceptedLayout(text, response, maxTokens);
   } catch { /* A refused request leaves the note itself to copy. */ }
   try { ({isCopied} = await $.ui.copy({text:layout ?? text, surface})); } catch { /* Shown as not copied. */ }
@@ -882,7 +882,14 @@ export function register(on, options) {
     await openPanel($);
     return {};
   });
-  on('ui.close', {id:'attention-mod'}, ($, e, next) => { closed = true; viewChanged($); return next(e); });
+  on('ui.focus', {requestId:'attention-mod'}, async ($, e, next) => {
+    const moved = await next(e);
+    if (!moved?.deny) focused = e.element ?? null;
+    return moved;
+  });
+  // Not async: the key goes on by itself when the answer takes over 50 ms.
+  on('ui.key', {component:'Pane', requestId:'attention-mod', key:'return'}, ($, e, next) => takeEnter($, e) ? {} : next(e));
+  on('ui.close', {id:'attention-mod'}, ($, e, next) => { closed = true; focused = null; viewChanged($); return next(e); });
   // While parked, one coloured row goes under whatever the person's own status line printed.
   on('ui.render', {component:'StatusLine'}, ($, e, next) => {
     if (!parked) return next(e);
@@ -955,6 +962,30 @@ function drawNotes($, els, theme, dock) {
   return dock ? [Box({flexDirection:'column', borderStyle:'round', borderColor:accent, paddingX:1, children:rows})] : rows;
 }
 
+const NOTE_FIELD = 'attention-notes';
+// The element of the panel that has the keyboard, as far as the person's moves told. Null on a surface that reports none.
+let focused = null;
+
+/**
+ * Enter in the note's field, taken before the field sees it: the field would empty itself, and the next key would then
+ * replace the note. False when the key is not for the note.
+ */
+function takeEnter($, {shift, meta, ctrl}) {
+  if (focused !== NOTE_FIELD || page !== 4 || notes.status !== 'ready' || shift || meta || ctrl) return false;
+  // A backslash before Enter is the terminal's other way to type a new line.
+  if (/\\$/m.test(notes.text)) return false;
+  void inTurn($, () => settleNote($, true));
+  redraw($);
+  return true;
+}
+
+// The host asks nobody about keys it reads in one go, so an Enter can still get through and empty the field. It is then
+// drawn empty for this long before it is drawn with the note: a drawing equal to the last one does not fill it, and with
+// 2 ms the host skipped the empty one about one time in thirty.
+const EMPTY_FIELD_MS = 60;
+// From such an Enter until an input shows that the field holds the note again: `{key, shown, tail, isDrawnEmpty}`.
+let emptied = null;
+
 /** The input mounts only once the stored note is in hand, so a failed read can never be written over. */
 function drawNoteRows($, els, theme) {
   const {Button, Text, Input} = els;
@@ -968,11 +999,35 @@ function drawNoteRows($, els, theme) {
     : notes.saveError === 'failed' ? '未存：寫入失敗，5 秒後自動重試。' : null;
   // What this drawing shows. Its handlers may run after the note has moved on, and then act on what the person saw.
   const seen = notes;
+  // Another text on screen by now fills the field by itself.
+  if (emptied && (emptied.key !== notes.key || emptied.shown !== notes.shown)) emptied = null;
+  // Reads `emptied` as it is when the input arrives: Enter and the keys behind it can all reach the same drawing.
+  const typed = text => {
+    const left = emptied?.key === seen.key && emptied.shown === seen.shown ? emptied : null;
+    if (!left) { notes = editSeen(notes, seen, text, now); return; }
+    const after = afterEnter({text:notes.shown === seen.shown ? notes.text : seen.text, tail:left.tail}, text);
+    if (after.tail === null) emptied = null; else left.tail = after.tail;
+    notes = editSeen(notes, seen, after.text, now);
+  };
   return [
     // Enter saves at once; the timer saves a note left alone for a second.
-    Input({key:'attention-notes', label:'筆記', rows:3, value:notes.text,
-      onInput:value => { notes = editSeen(notes, seen, value, now); redraw($); },
-      onSubmit:value => { notes = editSeen(notes, seen, value, now); void inTurn($, () => settleNote($, true)); }}),
+    Input({key:NOTE_FIELD, label:'筆記', rows:3, value:emptied?.isDrawnEmpty ? '' : notes.text,
+      onInput:text => {
+        focused = NOTE_FIELD;
+        // A field that is still empty cannot change to empty, so this one was full and has been cleared.
+        if (!text && emptied?.tail === '') emptied = null;
+        typed(text);
+        redraw($);
+      },
+      onSubmit:text => {
+        // Without a word that the field has the keyboard, nobody pressed Enter in it twice: an empty text is a cleared note.
+        if (!text && focused !== NOTE_FIELD) emptied = null;
+        typed(text);
+        const left = emptied = {key:notes.key, shown:notes.shown, tail:'', isDrawnEmpty:true};
+        $.clock.after(EMPTY_FIELD_MS, () => { left.isDrawnEmpty = false; redraw($); });
+        redraw($);
+        void inTurn($, () => settleNote($, true));
+      }}),
     ...(notice ? [warning(notice)] : []),
     ...(notes.theirs ? drawConflict($, els, warning) : drawCopy($, els, theme)),
   ];
