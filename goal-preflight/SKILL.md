@@ -28,9 +28,18 @@ in the project, which stays out of git.
 ## Steps
 
 1. **Ground.** Read the code the task touches, its tests, and any `verify-*`
-   skill in the project. Restate the goal in one or two sentences. If the
-   current branch is `main` or `master`, or has someone's uncommitted work,
-   create a new branch in its own worktree and continue there.
+   skill in the project. Restate the goal in one or two sentences.
+
+   When the change is small and clear, and a mistake would be cheap to undo,
+   say so before you create anything: preparing took about 15 minutes and over
+   100,000 tokens in trials on two very small programs. Offer to make the
+   change directly instead, and wait for the answer. If the user accepts, this
+   skill ends here and you work as you would without it. Do not ask when the
+   user already said to prepare it anyway. A change that can lose someone's
+   data is not small, however few lines it takes.
+
+   If the current branch is `main` or `master`, or has someone's uncommitted
+   work, create a new branch in its own worktree and continue there.
 2. **Set up.** At the top of the git project, create `.goal/` with a `.gitignore` that holds `*`, and copy
    `S/assets/brief.md` to `.goal/brief.md`. If `.goal/` already holds a brief
    for another task, stop and ask what to do with it.
