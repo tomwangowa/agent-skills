@@ -885,11 +885,8 @@ function drawHeader(view, {Box, Text, Button}, toggle, placement) {
   ]});
 }
 
-/**
- * Page tabs, in hotkey order. The digit hotkeys work while the panel has focus; the current page's label carries a dot.
- * Quick Notes (page 4) has no tab for now: `/attention 4` still opens it, and its store and saved notes are kept.
- */
-const PAGE_TABS = [[1, '即時'], [2, '更多'], [3, 'Theme']];
+/** Page tabs, in hotkey order. The digit hotkeys work while the panel has focus; the current page's label carries a dot. */
+const PAGE_TABS = [[1, '即時'], [2, '更多'], [3, 'Theme'], [4, 'Notes']];
 function drawTabs({Box, Button}, current, choose) {
   return Box({flexDirection:'row', children:PAGE_TABS.map(([n, name]) => Button({key:`page-${n}`, hotkey:String(n), label:n === current ? `● ${name}` : name, onPress:() => choose(n)}))});
 }
