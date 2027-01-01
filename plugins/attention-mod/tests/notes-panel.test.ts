@@ -4,7 +4,7 @@ import {host,begin,paneTarget,renderedText} from './fixtures.js';
 const CWD='/repo/worktrees/feat-x';
 const linked=(commonDir='/repo/.git')=>({exitCode:0,stdout:`/repo/.git/worktrees/x\n${commonDir}\nfeat/x\n`,stderr:''});
 const deferred=()=>{ let resolve; const promise=new Promise(r=>{ resolve=r; }); return {promise,resolve}; };
-/** Page four, where Quick Notes lives. It has no tab now, so the test reaches it the way a person can: `/attention 4`. */
+/** Page four, where Quick Notes lives, opened the way a person can from anywhere: `/attention 4`. */
 const mountOnNotes=async($,target)=>{ await $.command.run({command:'attention',args:'4',origin:{kind:'composer'}}); return $.ui.mount(target); };
 /** The props of every Input node in a drawn pane, in tree order. */
 const inputProps=async pane=>{
@@ -115,7 +115,7 @@ test('an idle edit is saved on the first tick a second after it, not before',asy
   expect(h.record.sets).toEqual([{key:'notes:/repo/.git',value:'draft'}]);
 });
 
-test('Quick Notes has no tab, yet /attention 4 still opens its page',async($,on)=>{
+test('/attention 4 opens the notes page, whose tab is marked as current',async($,on)=>{
   const h=host(on,{cwd:()=>CWD,git:()=>linked(),store:()=>undefined});
   await begin($);
   await h.clock.settle();
@@ -123,7 +123,7 @@ test('Quick Notes has no tab, yet /attention 4 still opens its page',async($,on)
   const tabLabels=[];
   const walk=node=>{ if(node && typeof node==='object'){ if(node.type==='Button' && node.props?.hotkey) tabLabels.push(node.props.label); (node.children??[]).forEach(walk); } };
   walk(await pane.drawn());
-  expect(tabLabels).toEqual(['即時','更多','Theme']);
+  expect(tabLabels).toEqual(['即時','更多','Theme','● Notes']);
   expect((await inputProps(pane)).filter(p=>p.key==='attention-notes')).toHaveLength(1);
 });
 

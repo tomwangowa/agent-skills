@@ -3,6 +3,8 @@
 日期：2026-10-29  
 狀態：Tom 於 2026-10-29 確認設計（見 `docs/superpowers/specs/2026-10-29-attention-mod-tab-pages-design.md`）。目標版本 0.6.0，已實作，實機手動檢查（第 9 項）尚未完成。
 
+> 2026-12-31 更新：多個 session 同步與衝突的處理、匯出成 Markdown，見 [2026-12-31 的決策](2026-12-31-quick-notes-sync.md)。
+>
 > 2026-12-24 更新：頁碼與收起狀態在重載後保留，Quick Notes 移到第四頁。見 [theme 設計](../superpowers/specs/2026-12-24-attention-mod-themes-design.md)。
 
 ## 脈絡

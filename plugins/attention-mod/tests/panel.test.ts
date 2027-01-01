@@ -410,15 +410,15 @@ test('the command description names the page argument',async($,on)=>{
   expect(h.record.commands[0].description).toBe('開啟目前工作脈絡面板；/attention 1–4 切頁');
 });
 
-test('three tabs carry the digit hotkeys in order, Quick Notes has none, and the current page is marked with a dot',async($,on)=>{
+test('four tabs carry the digit hotkeys in order, and the current page is marked with a dot',async($,on)=>{
   host(on);
   await begin($);
   const pane=await $.ui.mount(paneTarget('terminal','inline'));
   const tabs=async()=>(await nodesOf(pane,'Button')).filter(b=>b.props.hotkey).map(b=>b.props);
-  expect((await tabs()).map(p=>p.hotkey)).toEqual(['1','2','3']);
-  expect((await tabs()).map(p=>p.label)).toEqual(['● 即時','更多','Theme']);
+  expect((await tabs()).map(p=>p.hotkey)).toEqual(['1','2','3','4']);
+  expect((await tabs()).map(p=>p.label)).toEqual(['● 即時','更多','Theme','Notes']);
   await pane.press({key:'page-2'});
-  expect((await tabs()).map(p=>p.label)).toEqual(['即時','● 更多','Theme']);
+  expect((await tabs()).map(p=>p.label)).toEqual(['即時','● 更多','Theme','Notes']);
 });
 
 // The three groups on page two are told apart by their row labels, so the headings are gone.
@@ -479,7 +479,7 @@ test('the page survives a session clear, as the fold does',async($,on)=>{
   await pane.press({key:'page-2'});
   await $.session.end({reason:'clear',sessionId:'session-one',resume:{}});
   const labels=(await nodesOf(pane,'Button')).filter(b=>b.props.hotkey).map(b=>b.props.label);
-  expect(labels).toEqual(['即時','● 更多','Theme']);
+  expect(labels).toEqual(['即時','● 更多','Theme','Notes']);
 });
 
 const usageOf=(input,output,read,write)=>({input_tokens:input,output_tokens:output,cache_read_input_tokens:read,cache_creation_input_tokens:write,model:'m'});

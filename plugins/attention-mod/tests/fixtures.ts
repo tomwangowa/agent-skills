@@ -44,16 +44,53 @@ export function host(on, options={}) {
   // The /config menu: `configRows` gives its rows and may throw; `configSet` answers a write, which is accepted by default.
   on('config.list',async()=>({value:options.configRows ? await options.configRows() : []}));
   on('config.set',async($,e)=>{ record.configSets.push({key:e.key,value:e.value}); record.ops.push(`config ${e.key}`); return options.configSet ? await options.configSet(e) : {value:e.value}; });
-  // Quick Notes' store, as a test host: `store` answers a read of one key; the keys read are recorded.
-  on('store.get', async ($, e) => { record.stored.push(e.key); record.ops.push(`get ${e.key}`); return {value: options.store ? await options.store(e.key) : undefined}; });
+  // Quick Notes' store, as a test host: it keeps what is written and gives each write a version, as the real one does.
+  // Versions are opaque: measured on 2.1.358 they do not count up, and a plain write moves them too. 0 means unset.
+  // `store` answers the first read of a key and stands for what an earlier session left; the keys read are recorded.
+  const held=new Map();
+  let writes=0;
+  const put=(key,value)=>{ writes+=1; const version=(writes*7919)%104729+1; held.set(key,{value,version}); return version; };
+  // `storeLeft` is the whole store an earlier session left, so `keys` lists it before anything is read.
+  for (const [key,value] of Object.entries(options.storeLeft ?? {})) put(key,value);
+  const drop=key=>{ held.set(key,{value:undefined,version:0}); return 0; };
+  const versionOf=key=>held.get(key)?.version ?? 0;
+  const missed=e=>e.ifVersion !== undefined && e.ifVersion !== versionOf(e.key);
+  on('store.get', async ($, e) => {
+    record.stored.push(e.key); record.ops.push(`get ${e.key}`);
+    if (!held.has(e.key)) { const seed=options.store ? await options.store(e.key) : undefined; if (!held.has(e.key)) { if (seed === undefined) drop(e.key); else put(e.key,seed); } }
+    const {value,version}=held.get(e.key);
+    // `storeRead` holds an answer open after it was read, so a test can edit the note while a read is in flight.
+    if (options.storeRead) await options.storeRead(e.key);
+    return e.isVersioned ? {value,version} : {value};
+  });
   // `storeWriteFails` makes every write reject, so a test can see the panel report it. An attempt is recorded in `ops` before the rejection, so a test can count retries.
   // `storeWrite` runs before each write and may hold it open or reject it, so a test can edit the note while a write is in flight.
-  on('store.set', async ($, e) => { record.ops.push(`set ${e.key}`); if (options.storeWrite) await options.storeWrite(e.key); if (options.storeWriteFails) throw new Error('store write failed'); record.sets.push({key:e.key, value:e.value}); return {value:undefined}; });
-  on('store.delete', ($, e) => { record.ops.push(`delete ${e.key}`); if (options.storeWriteFails) throw new Error('store write failed'); record.deletes.push(e.key); return {value:undefined}; });
+  // A write whose `ifVersion` missed lands nowhere, so it is in `ops` but not in `sets` or `deletes`.
+  on('store.set', async ($, e) => {
+    record.ops.push(`set ${e.key}`);
+    if (options.storeWrite) await options.storeWrite(e.key);
+    if (options.storeWriteFails) throw new Error('store write failed');
+    if (missed(e)) return {value:{isSet:false,version:versionOf(e.key)}};
+    record.sets.push({key:e.key, value:e.value});
+    const version=put(e.key,e.value);
+    return {value:e.ifVersion === undefined ? undefined : {isSet:true,version}};
+  });
+  on('store.delete', async ($, e) => {
+    record.ops.push(`delete ${e.key}`);
+    if (options.storeWriteFails) throw new Error('store write failed');
+    if (missed(e)) return {value:{isDeleted:false,version:versionOf(e.key)}};
+    record.deletes.push(e.key);
+    drop(e.key);
+    return {value:e.ifVersion === undefined ? undefined : {isDeleted:true,version:0}};
+  });
+  on('store.keys', () => ({value:[...held].filter(([,entry])=>entry.version !== 0).map(([key])=>key)}));
+  // Another session on the same store: its writes reach the store without passing through this panel or `record`.
+  const other={write:(key,value)=>{ put(key,value); }, remove:key=>{ drop(key); }};
+  const storeNow=()=>Object.fromEntries([...held].filter(([,entry])=>entry.version !== 0).map(([key,entry])=>[key,entry.value]));
   // The bottom of the turn.step chain: an empty reply, so a test only sees what the panel's hook recorded.
   // `step` may hold the request open and sets the usage the reply reports.
   on('turn.step', async function*($,e){ const usage=options.step ? await options.step(e) : null; return {turnId:e.turnId, index:e.index, text:'', answer:'', toolUses:[], stopReason:'end_turn', usage}; });
-  return {clock,record,setSession:id=>{sessionId=id;}};
+  return {clock,record,other,storeNow,setSession:id=>{sessionId=id;}};
 }
 
 export const begin=$=>$.session.start({cwd:'/fixture',surface:'terminal',isInteractive:true});

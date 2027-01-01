@@ -13,10 +13,15 @@ import {EMPTY_TOKENS, addUsage, contextFill, shortModel} from './usage.js';
 import {statusSegments, segmentsAnsi, segmentsText, stripControls, styleRow} from './statusline.js';
 import {previewModel} from './preview.js';
 import {startupView} from './ui-state.js';
-import {createNotes, keyFor, beginRead, loaded, loadFailed, edit, nextSave, saveStarted, saveSettled, switchKey, NOTE_LIMIT} from './notes.js';
+import {createNotes, keyFor, draftKey, isDraftOf, entryOf, beginRead, loaded, loadFailed, editSeen, afterEnter, observed, pickSeen, keepMine, keepTheirs, raiseWaiting, isKept, nextStep, saved, draftSaved, writeFailed, NOTE_LIMIT, RETRY_MS} from './notes.js';
+import {layoutRequest, acceptedLayout} from './markdown.js';
 
 // How long the start waits for the stored view and Claude Code's theme together. A `$` call has no limit of its own.
 const STARTUP_WAIT_MS = 2000;
+// How long one store call of the note may take. A `$` call has no limit of its own, and the ones behind it wait.
+const STORE_WAIT_MS = 3000;
+// How long the end of a session waits for a note that is not in the store yet.
+const NOTE_END_WAIT_MS = 1000;
 
 let state = createState(UNKNOWN_SESSION);
 const schedule = createSchedule();
@@ -85,8 +90,12 @@ let ticks = 0;
 // worktree of a repository shares one note; a directory outside git keys by its path.
 let notes = createNotes();
 let keyRead = null;
-// True while a key switch is flushing unsaved text; one switch at a time.
-let switching = false;
+// The last piece of store work of the note still under way, null when there is none; see inTurn.
+let noteQueue = null;
+// The last press of the copy button: the note it was for, and how it ended, null while the model is still at it.
+let noteCopy = null;
+// Whether the last pane drawing was a full one, not the folded inline pane, which shows no page.
+let unfolded = true;
 const sourceId = () => `e${state.epoch}-s${++sequence}`;
 const apply = event => {
   state = reduceState(state, event);
@@ -305,7 +314,7 @@ async function readBranch($) {
     const read = await branchRead($);
     stale = state.epoch !== epoch || state.sessionId !== sessionId;
     // The same read also picks the note's key: it is the directory the session is in now.
-    if (!stale) { worktreeRead = read; keyRead = read; void bindNotes($); }
+    if (!stale) { worktreeRead = read; keyRead = read; bindNotes($); }
   } catch { /* A read that cannot run leaves the last result in place. */ }
   finally {
     branchInFlight = false;
@@ -407,7 +416,7 @@ async function readKey($) {
     // A read of a directory the session has left again is dropped whole: the last read may still fit the directory it
     // is back in, and if not, the next tick reads the new one.
     const left = cwdNow && read?.cwd !== cwdNow;
-    if (!left && state.epoch === epoch && state.sessionId === sessionId) { worktreeRead = read; keyRead = read; void bindNotes($); }
+    if (!left && state.epoch === epoch && state.sessionId === sessionId) { worktreeRead = read; keyRead = read; bindNotes($); }
   }
   catch { /* A read that cannot run leaves the note and the row as they were. */ }
   finally {
@@ -419,60 +428,214 @@ async function readKey($) {
 }
 
 /**
- * Puts the note under the key the directory read picked. Unsaved text goes to its own key before the switch, and the
- * switch waits for that write: when it fails, or the text is too long to store, the note stays on screen with its notice.
- * A directory git cannot read has no note to fall back on.
+ * Runs the note's store work one piece at a time, so a read that began before a write can never land after it and put
+ * the older text back. Typing and button presses change `notes` at once, outside the queue, so work that waited merges
+ * into the note as it is then. Idle work starts right away. `work` must not reject.
  */
-async function bindNotes($) {
-  if (!keyRead || switching || notes.saving) return;
-  const want = keyRead.state === 'unreadable' ? null : keyFor(keyRead);
-  if (want === notes.key && (want !== null || notes.status === 'read-failed')) return;
-  if (notes.saveError === 'failed' && now < notes.retryAt) return;
-  switching = true;
-  try {
-    const {flush, notes: fresh} = switchKey(notes, want);
-    if (flush) {
-      if ([...flush.text].length > NOTE_LIMIT) { notes = {...notes, saveError:'too-long'}; return; }
-      notes = saveStarted(notes);
-      const ok = await writeNote($, flush.key, flush.text);
-      notes = saveSettled(notes, flush.text, ok, now);
-      // Typing during the write leaves the note dirty; the switch then waits for the next pass.
-      if (!ok || notes.dirty) return;
-    }
-    notes = want === null ? {...fresh, status:'read-failed'} : beginRead(fresh, want);
-    if (want !== null) void loadNote($, want);
-  }
-  finally { switching = false; redraw($); }
+function inTurn($, work) {
+  const run = (noteQueue ? noteQueue.then(work) : work()).finally(() => redraw($));
+  const tail = run.then(() => { if (noteQueue === tail) noteQueue = null; });
+  noteQueue = tail;
+  return run;
 }
 
 /**
- * Saves the note when the save rules allow it. A write that finishes after the note has moved on changes nothing:
- * the note on screen is another one by then.
+ * The answer of a store call, or a rejection when it takes too long, so that one call without an answer does not hold
+ * back every save after it. A write that lands late loses nothing: it was still bound to its version. The next try
+ * finds its own text there, or, when the person typed on meanwhile, shows that earlier text as the other side.
  */
-async function persistNotes($, force) {
-  const plan = nextSave(notes, now, force);
-  if (plan.action === 'refuse') { notes = {...notes, saveError:'too-long'}; redraw($); return; }
-  if (plan.action === 'none') return;
-  const {key, text} = notes;
-  notes = saveStarted(notes);
-  const ok = await writeNote($, key, text);
-  if (notes.key === key) notes = saveSettled(notes, text, ok, now);
+function inTime($, call) {
+  return new Promise((resolve, reject) => {
+    let deadline = null;
+    // First, so the call's own rejection is handled even when no timer can be set.
+    void call.then(resolve, reject).then(() => deadline?.cancel());
+    deadline = $.clock.after(STORE_WAIT_MS, () => reject(new Error('the store did not answer')));
+  });
+}
+
+/** Whether the note on screen belongs to another directory than the last read one. An unreadable directory has no note. */
+function keyMoved() {
+  if (!keyRead) return false;
+  const want = wantedKey();
+  return want !== notes.key || (want === null && notes.status !== 'read-failed');
+}
+
+function wantedKey() {
+  return keyRead.state === 'unreadable' ? null : keyFor(keyRead);
+}
+
+/** Puts the note under the key the directory read picked. */
+function bindNotes($) {
+  if (keyMoved()) void inTurn($, () => switchNote($));
+}
+
+/**
+ * The text goes to the store under its own key before the switch. When it cannot (the write fails, or it is too long),
+ * the note stays on screen with its notice.
+ */
+async function switchNote($) {
+  if (!keyMoved() || (notes.saveError === 'failed' && now < notes.retryAt)) return;
+  if (!await putAway($) || !keyMoved()) return;
+  const want = wantedKey();
+  if (want === null) { notes = loadFailed(createNotes()); return; }
+  notes = beginRead(want);
+  redraw($);
+  await loadNote($);
+}
+
+/** Reads the note, and the texts of conflicts that sessions left unsettled. The input mounts only once all are in hand. */
+async function loadNote($) {
+  // A second press of retry: the note is here already, and may have been typed in since.
+  if (notes.status !== 'reading') return;
+  const {key} = notes;
+  try {
+    const entry = entryOf(await inTime($, $.store.get(key, {isVersioned:true})));
+    const drafts = [];
+    if (entry) {
+      for (const at of (await inTime($, $.store.keys())).filter(k => isDraftOf(k, key))) {
+        const draft = entryOf(await inTime($, $.store.get(at, {isVersioned:true})));
+        // Version 0: another session settled it since the keys were listed.
+        if (draft && draft.version !== 0) drafts.push({key:at, ...draft});
+      }
+    }
+    notes = loaded(notes, entry, drafts);
+  }
+  catch { notes = loadFailed(notes); }
+  await settleNote($, false);
+}
+
+/**
+ * Writes `text` under `key` only over the entry `known`; null removes the key. Returns {landed} with the new entry, or
+ * {found} with the entry that is there instead, null when that is not text. A miss that finds `text` itself counts as
+ * landed: an earlier try got there after all. The types allow a version to move with no write behind it, so a miss whose
+ * text is still the known one is tried again.
+ */
+async function replaceEntry($, key, text, known) {
+  let from = known.version, found = null;
+  for (let tries = 0; tries < 3; tries += 1) {
+    const {isSet, isDeleted, version} = text === null
+      ? await inTime($, $.store.delete(key, {ifVersion:from}))
+      : await inTime($, $.store.set(key, text, {ifVersion:from}));
+    if (isSet || isDeleted) return {landed:{text:text ?? '', version}};
+    found = entryOf(await inTime($, $.store.get(key, {isVersioned:true})));
+    if (found && (text === null ? found.version === 0 : found.version !== 0 && found.text === text)) return {landed:found};
+    if (found?.text !== known.text) break;
+    from = found.version;
+  }
+  return {found};
+}
+
+/** Does everything nextStep asks for, one write after another. The bound only keeps a store that never rests from holding the queue. */
+async function settleNote($, force) {
+  for (let pass = 0; pass < 8; pass += 1) {
+    const step = nextStep(notes, now, force);
+    if (step === 'none') return;
+    if (step === 'refuse') { notes = {...notes, saveError:'too-long'}; return; }
+    if (step === 'raise') { notes = raiseWaiting(notes); continue; }
+    try {
+      if (step === 'save') await saveNote($);
+      else if (step === 'draft') await writeDraft($);
+      else await dropDraft($);
+    } catch {
+      // The note itself is safe while a settled draft waits to be removed, so that failure is not shown.
+      notes = step === 'drop' ? {...notes, retryAt:now + RETRY_MS} : writeFailed(notes, now);
+      return;
+    }
+  }
+}
+
+/** A write that misses means another session saved first; what it saved decides whether there is a conflict. */
+async function saveNote($) {
+  // A cleared note is deleted, so the store never keeps an empty string for it.
+  const {landed, found} = await replaceEntry($, notes.key, notes.text === '' ? null : notes.text, notes.base);
+  if (landed) { notes = saved(notes, landed); return; }
+  if (!found) throw new Error('the stored note is not text');
+  notes = observed(notes, found);
+}
+
+/** Keeps this session's side of a conflict in the store. An empty text is a side too, so it is stored as it is. */
+async function writeDraft($) {
+  // Noted before the write, so a try that fails is repeated under the same key and leaves no second copy behind.
+  const draft = notes.draft ?? {key:draftKey(notes.key, Math.random().toString(36).slice(2)), text:null, version:0};
+  notes = {...notes, draft};
+  const {landed} = await replaceEntry($, draft.key, notes.text, draft);
+  // A miss: another session took that draft over or settled it. The next pass writes this text under a key of its own.
+  notes = landed ? draftSaved(notes, {key:draft.key, ...landed}) : {...notes, draft:null};
+}
+
+/** Removes the draft of a settled conflict, unless another session has put a different text there: that one is not settled. */
+async function dropDraft($) {
+  await replaceEntry($, notes.draft.key, null, notes.draft);
+  notes = {...notes, draft:null};
+}
+
+/**
+ * Before the note leaves the screen for good (another directory, the end of the session, a reload): whether the store
+ * now holds all of it. The draft is written again even when it looks kept, because another session may have settled it;
+ * a borrowed one is not, because settling it there was the person's choice about the only text there is.
+ */
+async function putAway($) {
+  await settleNote($, true);
+  if (notes.theirs && isKept(notes) && !notes.borrowed) {
+    try { await writeDraft($); }
+    catch { notes = writeFailed(notes, now); return false; }
+    await settleNote($, true);
+  }
+  return isKept(notes);
+}
+
+/** Whether leaving the note as it is could cost the person a text. */
+const atRisk = () => !isKept(notes) || notes.theirs !== null;
+
+/** Takes in what other sessions saved. A read that fails changes nothing: the next one is a second away. */
+async function followNote($) {
+  if (notes.status !== 'ready') return;
+  try {
+    const entry = entryOf(await inTime($, $.store.get(notes.key, {isVersioned:true})));
+    if (entry) notes = observed(notes, entry);
+  } catch { /* The text on screen is still what this session knows. */ }
+  await settleNote($, false);
+}
+
+/**
+ * Copies the note as Markdown laid out by haiku, or as it is when the layout cannot be trusted. This press is the only
+ * thing that sends the note to a model. One request at a time: a second press would only pay for the same answer.
+ */
+async function copyNote($, {key, text}, surface) {
+  if (noteCopy?.outcome === null) return;
+  noteCopy = {key, text, outcome:null};
+  redraw($);
+  let layout = null, isCopied = false;
+  try {
+    const {system, prompt, maxTokens, timeoutMs} = layoutRequest(text);
+    // Spelled out, so the calls inventory of `claude plugin validate` can tell that no conversation goes along.
+    const response = await $.model.complete({model:'haiku', system, prompt, maxTokens, timeoutMs, effort:'low'});
+    layout = acceptedLayout(text, response, maxTokens);
+  } catch { /* A refused request leaves the note itself to copy. */ }
+  try { ({isCopied} = await $.ui.copy({text:layout ?? text, surface})); } catch { /* Shown as not copied. */ }
+  // The message stays until the next edit, also when the note was edited while the model was at it. In another project
+  // meanwhile, it waits for the person to come back.
+  noteCopy = {key, text:notes.key === key ? notes.text : text, outcome:!isCopied ? 'refused' : layout === null ? 'plain' : 'markdown'};
   redraw($);
 }
 
-/** One store write. A cleared note is deleted, so the store never keeps an empty string. */
-async function writeNote($, key, text) {
-  try {
-    if (text === '') await $.store.delete(key);
-    else await $.store.set(key, text);
-    return true;
-  }
-  catch { return false; }
+/** Once a second. Other sessions are followed only while the page is on screen; a queue still busy is left to finish. */
+function tickNotes($) {
+  if (noteQueue) return;
+  if (keyMoved()) { bindNotes($); return; }
+  void inTurn($, async () => {
+    await settleNote($, false);
+    if (page === 4 && unfolded && !closed && !parked) await followNote($);
+  });
 }
 
-/** Leaving Quick Notes saves what is typed there, so that text does not wait on a timer for a page nobody shows. */
+/**
+ * Leaving Quick Notes saves what is typed there, so that text does not wait on a timer for a page nobody shows.
+ * Opening it reads the note again, because it is not followed while another page is on screen.
+ */
 function setPage($, next) {
-  if (page === 4 && next !== 4) void persistNotes($, true);
+  if (page === 4 && next !== 4) void inTurn($, () => settleNote($, true));
+  if (next === 4 && notes.status === 'ready') void inTurn($, () => followNote($));
   page = next;
   viewChanged($);
   redraw($);
@@ -489,8 +652,8 @@ async function applyTheme($, field, name) {
   const fail = reason => { applyError = {name, reason}; };
   try {
     await saveUi($);
-    await persistNotes($, true);
-    if (notes.dirty) {
+    // A busy queue may be held up, and the person should not wait for it without a word.
+    if (atRisk() && (noteQueue || !await inTurn($, () => putAway($)))) {
       // With no error the text is only on its way to the store; page four would have nothing to put right.
       fail(notes.saveError === null ? 'Quick Notes 正在存檔，請再按一次「套用」' : 'Quick Notes 有文字還沒存好，先到 /attention 4 處理');
       return;
@@ -502,21 +665,12 @@ async function applyTheme($, field, name) {
   finally { applying = false; redraw($); }
 }
 
-/** Reads one note from the store. A result for a key that is no longer on screen changes nothing, which loaded() checks. */
-async function loadNote($, key) {
-  try {
-    const value = await $.store.get(key);
-    notes = loaded(notes, key, value);
-  }
-  catch { notes = loadFailed(notes, key); }
-  finally { redraw($); }
-}
-
 /** The retry on a read failure: the note again, or the directory again when no key was ever picked. */
 function retryNotes($) {
+  if (notes.status !== 'read-failed') return;
   if (!notes.key) { void readKey($); return; }
-  notes = beginRead(notes, notes.key);
-  void loadNote($, notes.key);
+  notes = beginRead(notes.key);
+  void inTurn($, () => loadNote($));
   redraw($);
 }
 
@@ -531,8 +685,7 @@ function startTimer($) {
     redraw($);
     void refreshPanel($);
     if (ticks % 5 === 0) void refreshSession($);
-    void bindNotes($);
-    void persistNotes($, false);
+    tickNotes($);
     void summarize($);
   });
 }
@@ -607,13 +760,13 @@ export function register(on, options) {
   on('session.end', async ($, e, next) => {
     // Invalidate before awaiting downstream work, so late responses cannot land.
     apply({type:'session-reset', sessionId:BETWEEN_SESSIONS, at:now});
-    // Save what is typed before the timer stops, so the last second of typing is not lost.
-    void persistNotes($, true);
     state = {...state, enabled:false};
     endingSessionId = ['clear','resume'].includes(e.reason) ? e.sessionId : null;
     if (!['clear','resume'].includes(e.reason)) { timer?.cancel(); timer = null; }
     // Show the reset now; the new conversation is bound when its ID appears.
     redraw($);
+    // The last second of typing is saved here. It is waited for, because a save that misses goes on to keep both texts.
+    if (atRisk()) await settledWithin($, inTurn($, () => putAway($)), NOTE_END_WAIT_MS);
     return next(e);
   });
   on('prompt.submit', async ($, e, next) => {
@@ -729,7 +882,14 @@ export function register(on, options) {
     await openPanel($);
     return {};
   });
-  on('ui.close', {id:'attention-mod'}, ($, e, next) => { closed = true; viewChanged($); return next(e); });
+  on('ui.focus', {requestId:'attention-mod'}, async ($, e, next) => {
+    const moved = await next(e);
+    if (!moved?.deny) focused = e.element ?? null;
+    return moved;
+  });
+  // Not async: the key goes on by itself when the answer takes over 50 ms.
+  on('ui.key', {component:'Pane', requestId:'attention-mod', key:'return'}, ($, e, next) => takeEnter($, e) ? {} : next(e));
+  on('ui.close', {id:'attention-mod'}, ($, e, next) => { closed = true; focused = null; viewChanged($); return next(e); });
   // While parked, one coloured row goes under whatever the person's own status line printed.
   on('ui.render', {component:'StatusLine'}, ($, e, next) => {
     if (!parked) return next(e);
@@ -763,13 +923,14 @@ export function register(on, options) {
     const theme = themeFor(e.props.placement);
     // The dock's height belongs to the host, so folding it would only leave a tall empty frame.
     const header = drawHeader(view, els, dock ? () => park($) : () => { collapsed = !collapsed; viewChanged($); if (collapsed) void refreshSession($); redraw($); }, e.props.placement);
-    if (collapsed && !dock) return els.Box({flexDirection:'column', children:[header, drawFoldedRow(els, theme)]});
+    unfolded = dock || !collapsed;
+    if (!unfolded) return els.Box({flexDirection:'column', children:[header, drawFoldedRow(els, theme)]});
     // The tab strip sits under the title in every expanded layout; each page then draws only its own sections.
     const head = [header, drawTabs(els, page, n => setPage($, n))];
     const pageView = {...view, sections: pageSections(view, page)};
     const body = dock ? drawDock($, pageView, els, theme, head, page !== 2) : page === 1 ? drawInline(pageView, els, theme, e.props.bodyColumns, head) : drawInlineSections($, pageView, els, theme, e.props.bodyColumns, head);
     // The feedback form sits at the foot of page two; the Theme page and Quick Notes fill pages three and four.
-    const foot = page === 4 ? drawNotes($, els) : page === 3 ? drawThemes($, els, dock) : page === 2 ? drawFeedback($, els) : [];
+    const foot = page === 4 ? drawNotes($, els, theme, dock) : page === 3 ? drawThemes($, els, dock) : page === 2 ? drawFeedback($, els) : [];
     return els.Box({flexDirection:'column', children:[...body, ...foot]});
   });
 }
@@ -793,21 +954,121 @@ function drawThemes($, {Box, Text, Button, Link}, dock) {
   ];
 }
 
-/** Quick Notes. The input mounts only once the stored note is in hand, so a failed read can never be written over. */
-function drawNotes($, {Button, Text, Input}) {
+/** Quick Notes, titled in the theme's accent; the dock has the height for a frame in it too. The host colours the field itself. */
+function drawNotes($, els, theme, dock) {
+  const {Box, Text} = els;
+  const accent = toneColor(theme, 'accent');
+  const rows = [Text({bold:true, color:accent, children:'Quick Notes'}), ...drawNoteRows($, els, theme)];
+  return dock ? [Box({flexDirection:'column', borderStyle:'round', borderColor:accent, paddingX:1, children:rows})] : rows;
+}
+
+const NOTE_FIELD = 'attention-notes';
+// The element of the panel that has the keyboard, as far as the person's moves told. Null on a surface that reports none.
+let focused = null;
+
+/**
+ * Enter in the note's field, taken before the field sees it: the field would empty itself, and the next key would then
+ * replace the note. False when the key is not for the note.
+ */
+function takeEnter($, {shift, meta, ctrl}) {
+  if (focused !== NOTE_FIELD || page !== 4 || notes.status !== 'ready' || shift || meta || ctrl) return false;
+  // A backslash before Enter is the terminal's other way to type a new line.
+  if (/\\$/m.test(notes.text)) return false;
+  void inTurn($, () => settleNote($, true));
+  redraw($);
+  return true;
+}
+
+// The host asks nobody about keys it reads in one go, so an Enter can still get through and empty the field. It is then
+// drawn empty for this long before it is drawn with the note: a drawing equal to the last one does not fill it, and with
+// 2 ms the host skipped the empty one about one time in thirty.
+const EMPTY_FIELD_MS = 60;
+// From such an Enter until an input shows that the field holds the note again: `{key, shown, tail, isDrawnEmpty}`.
+let emptied = null;
+
+/** The input mounts only once the stored note is in hand, so a failed read can never be written over. */
+function drawNoteRows($, els, theme) {
+  const {Button, Text, Input} = els;
+  const warning = children => Text({color:toneColor(theme, 'warning'), wrap:'wrap', children});
   if (notes.status === 'read-failed') return [
-    Text({color:colorFor('warning'), wrap:'wrap', children:'讀取失敗：筆記沒有載入，輸入框不會開啟。'}),
+    warning('讀取失敗：筆記沒有載入，輸入框不會開啟。'),
     Button({key:'retry-notes', label:'重試', onPress:() => retryNotes($)}),
   ];
   if (notes.status !== 'ready') return [Text({dimColor:true, children:'讀取中…'})];
   const notice = notes.saveError === 'too-long' ? `未存：超過上限（${NOTE_LIMIT} 字），請縮短後再按 Enter。`
     : notes.saveError === 'failed' ? '未存：寫入失敗，5 秒後自動重試。' : null;
+  // What this drawing shows. Its handlers may run after the note has moved on, and then act on what the person saw.
+  const seen = notes;
+  // Another text on screen by now fills the field by itself.
+  if (emptied && (emptied.key !== notes.key || emptied.shown !== notes.shown)) emptied = null;
+  // Reads `emptied` as it is when the input arrives: Enter and the keys behind it can all reach the same drawing.
+  const typed = text => {
+    const left = emptied?.key === seen.key && emptied.shown === seen.shown ? emptied : null;
+    if (!left) { notes = editSeen(notes, seen, text, now); return; }
+    const after = afterEnter({text:notes.shown === seen.shown ? notes.text : seen.text, tail:left.tail}, text);
+    if (after.tail === null) emptied = null; else left.tail = after.tail;
+    notes = editSeen(notes, seen, after.text, now);
+  };
   return [
     // Enter saves at once; the timer saves a note left alone for a second.
-    Input({key:'attention-notes', label:'筆記', rows:3, value:notes.text,
-      onInput:value => { notes = edit(notes, value, now); redraw($); },
-      onSubmit:value => { notes = edit(notes, value, now); void persistNotes($, true); }}),
-    ...(notice ? [Text({color:colorFor('warning'), wrap:'wrap', children:notice})] : []),
+    Input({key:NOTE_FIELD, label:'筆記', rows:3, value:emptied?.isDrawnEmpty ? '' : notes.text,
+      onInput:text => {
+        focused = NOTE_FIELD;
+        // A field that is still empty cannot change to empty, so this one was full and has been cleared.
+        if (!text && emptied?.tail === '') emptied = null;
+        typed(text);
+        redraw($);
+      },
+      onSubmit:text => {
+        // Without a word that the field has the keyboard, nobody pressed Enter in it twice: an empty text is a cleared note.
+        if (!text && focused !== NOTE_FIELD) emptied = null;
+        typed(text);
+        const left = emptied = {key:notes.key, shown:notes.shown, tail:'', isDrawnEmpty:true};
+        $.clock.after(EMPTY_FIELD_MS, () => { left.isDrawnEmpty = false; redraw($); });
+        redraw($);
+        void inTurn($, () => settleNote($, true));
+      }}),
+    ...(notice ? [warning(notice)] : []),
+    ...(notes.theirs ? drawConflict($, els, warning) : drawCopy($, els, theme)),
+  ];
+}
+
+/** Both sides changed the note: this session's text stays in the field above, the other one is shown here. */
+function drawConflict($, {Box, Text, Button}, warning) {
+  const seen = notes, {theirs} = seen;
+  const pick = choose => () => { notes = pickSeen(notes, seen, choose); void inTurn($, () => settleNote($, true)); redraw($); };
+  return [
+    warning('另一個 session 也改了這份筆記。上面是你的，下面是另一份；選一份之前，兩份都會留著。'),
+    // Each line on its own, so stray control characters go but the line breaks stay.
+    Text({wrap:'wrap', children:theirs.text === '' ? '（另一份已清空）' : theirs.text.split('\n').map(stripControls).join('\n')}),
+    Box({flexDirection:'row', children:[
+      Button({key:'note-keep-mine', label:'保留我的', onPress:pick(keepMine)}),
+      Button({key:'note-keep-theirs', label:'採用另一份', onPress:pick(keepTheirs)}),
+    ]}),
+  ];
+}
+
+const COPY_RESULTS = {
+  markdown: {tone:'success', text:'已複製 Markdown'},
+  plain: {tone:'warning', text:'已複製原文：這次沒有拿到內容完整的排版。'},
+  refused: {tone:'danger', text:'無法複製，請手動選取文字。'},
+};
+
+/**
+ * The copy button and how the last press ended. There is nothing to copy in a blank note, nor before a conflict is
+ * settled, and a note over the limit is not sent: the reply could not hold it.
+ */
+function drawCopy($, {Box, Text, Button}, theme) {
+  if (!notes.text.trim() || notes.saveError === 'too-long') return [];
+  if (noteCopy?.outcome === null) return [Text({dimColor:true, children:noteCopy.key === notes.key ? 'haiku 排版中…' : '另一個專案的筆記排版中…'})];
+  const seen = notes;
+  const result = noteCopy?.key === notes.key && noteCopy.text === notes.text ? COPY_RESULTS[noteCopy.outcome] : null;
+  return [
+    Box({flexDirection:'row', children:[
+      Button({key:'note-export', label:'複製為 Markdown', onPress:press => { void copyNote($, seen, press.surface); }}),
+      Text({dimColor:true, children:' 會送給 haiku 排版'}),
+    ]}),
+    ...(result ? [Text({color:toneColor(theme, result.tone), wrap:'wrap', children:result.text})] : []),
   ];
 }
 
@@ -885,11 +1146,8 @@ function drawHeader(view, {Box, Text, Button}, toggle, placement) {
   ]});
 }
 
-/**
- * Page tabs, in hotkey order. The digit hotkeys work while the panel has focus; the current page's label carries a dot.
- * Quick Notes (page 4) has no tab for now: `/attention 4` still opens it, and its store and saved notes are kept.
- */
-const PAGE_TABS = [[1, '即時'], [2, '更多'], [3, 'Theme']];
+/** Page tabs, in hotkey order. The digit hotkeys work while the panel has focus; the current page's label carries a dot. */
+const PAGE_TABS = [[1, '即時'], [2, '更多'], [3, 'Theme'], [4, 'Notes']];
 function drawTabs({Box, Button}, current, choose) {
   return Box({flexDirection:'row', children:PAGE_TABS.map(([n, name]) => Button({key:`page-${n}`, hotkey:String(n), label:n === current ? `● ${name}` : name, onPress:() => choose(n)}))});
 }
