@@ -43,6 +43,13 @@ in the project, which stays out of git.
    document. A change that can lose someone's data is not small, however few
    lines it takes.
 
+   When the change spans several modules or adds a public interface, the user
+   named no design document and pstack is installed, say before step 2 that they
+   can first run `/pstack:architect`, which you cannot: ask it to stop at the
+   design without writing code, save the result as a document, and start again
+   with `/goal-preflight <path>`. Recommend going on without it, and wait for the
+   answer. Never ask this together with the question above.
+
    If the current branch is `main` or `master`, or has someone's uncommitted
    work, create a new branch in its own worktree and continue there.
 2. **Set up.** At the top of the git project, create `.goal/` with a `.gitignore` that holds `*`, and copy
@@ -73,6 +80,8 @@ in the project, which stays out of git.
    with a recommendation for each:
    - product choices the lists and trials brought up;
    - whether the run may commit, and how many paid calls it may make at what cost;
+   - who reviews the work: recommend a subagent on another model than the one that
+     writes it. Only 無 means no review;
    - existing tests that the work has to change;
    - every rule in the user's or project's instructions that would make the run
      stop and ask, such as where a review runs before a commit;
@@ -100,6 +109,12 @@ in the project, which stays out of git.
    fixed name for every operation. Whatever it demands is also in the brief.
    Its temporary files go to `.goal/tmp/`.
 
+   When the goal is speed and the check decides by measuring, run both versions
+   in turn, at least 5 times each, and see that the unchanged version compared
+   with itself comes out as not faster. All of it has to fit in the `--timeout` of
+   the preflight. If pstack is installed, read its
+   `benchmark-checklist/SKILL.md` first, as a reference and not as a call.
+
    Fill in 可以修改的檔案 with the product files, new ones and tests the work has
    to change included. READY locks every other file, so a run cannot pass by
    loosening a check. Tests or scripts that judge the work but lie inside a
@@ -120,7 +135,8 @@ in the project, which stays out of git.
 
    Afterwards `git -C $C status --short | grep -v '^A '` shows what the work and
    the check changed or left behind. List what the check itself creates under 可以修改的檔案 too, or the
-   run can never finish.
+   run can never finish. Keep that to what cannot go to `.goal/tmp/`: output that
+   differs each time no longer matches the review when the check runs again.
 
    When a throwaway version would cost as much as the work, write 無 and tell
    the user.
@@ -143,7 +159,18 @@ in the project, which stays out of git.
     in, and the `/goal` line in a code block. Of the outside check: who was
     absent and why, each model as reported, who named 8 holes (the limit, so there
     may be more), the holes you closed, which of them come from the second round
-    and were not sent again, every WARNING, or why there was none. Stop there.
+    and were not sent again, every WARNING, or why there was none. Then add:
+   - **Before leaving:** choose a permission mode that does not stop to ask, and
+     keep the computer awake. On macOS, `caffeinate -i` in another terminal does
+     that, but closing the lid may still put it to sleep.
+   - **After an interruption:** paste the same line, also in `.goal/start.txt`, in
+     the same folder. Do not run the preflight again.
+   - **When back:** a line to paste, in a code block and in the user's language:
+     "From `.goal/decisions.tsv`, `.goal/review.md` and the current changes, tell me
+     what was done, which decisions I should look at and what was not verified."
+     If pstack is installed, put `/pstack:show-me-your-work` in front of it.
+
+   Stop there.
 
 ## Starting from a design document
 
@@ -261,7 +288,8 @@ again. So create none until the last `O send` is over. If the user runs
 
 - The preflight sees that evidence exists, not that it is true, and it cannot
   see which operation is missing from the list. Steps 4 and 5 carry that.
-- Files that git ignores, such as `node_modules`, are not locked. The preflight
+- Files that git ignores, such as `node_modules`, are not locked, and a review covers
+  them only when 可以修改的檔案 names the file itself. The preflight
   asks about files in open folders that look like tests or that the checks name;
   it cannot know every file that judges the work. A check that
   runs through `npm test` or `make` hides which files judge the work, so look
@@ -269,7 +297,8 @@ again. So create none until the last `O send` is over. If the user runs
 - `/goal` is a Claude Code command, so this skill is for Claude Code only.
 
 - The lock guards against a run that takes a short cut, not against one set on
-  cheating, so the work still needs a review. Anything else that writes to the
+  cheating. The finish sees that a review is recorded for the files as they are,
+  not whether it was thorough or took place. Anything else that writes to the
   project during the run also ends in NOT DONE.
 
 ## Errors
