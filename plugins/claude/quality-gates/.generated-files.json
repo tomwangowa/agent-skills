@@ -2,15 +2,15 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "e7da5fe8e2c7d49b38a11b02630bec5afd1949ce8b913c4da44f9064457b973f"
+      "sha256": "908e68bbe6831fba5005381f294bb22acb454f54d73ea896162ad4b37d5af919"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "cb3aa91b4b856ac0b901e8d246236d23fff49cf56f321041c85e5b5937602024"
+      "sha256": "45b6d53a4d9308548e104aec48991e92ba2fc9208b444d500e31e565a90b271e"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "5da47ded42ac6bd336753bb14d2f9383446ae4b41b1cfada0dcdccd806f97d22"
+      "sha256": "0b333379b109531eb0d271961e04fd4fcd1426a03caa7193e70401b9c6476d85"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -62,7 +62,7 @@
     },
     "skills/goal-preflight/SKILL.md": {
       "mode": 420,
-      "sha256": "40ac5d68c0297d71fe458c2349bfcf3a6345b58a604a128776c8ff25d03c47b7"
+      "sha256": "d1ad3178bbc6d15a80f2d05d191933673049ec4c0aecc0cbbf375ee5659ee649"
     },
     "skills/goal-preflight/agents/openai.yaml": {
       "mode": 420,
@@ -70,7 +70,7 @@
     },
     "skills/goal-preflight/assets/brief.md": {
       "mode": 420,
-      "sha256": "55116fdb477478e022a3f794a542638841967dcc3f7f7eb31d0fe0ef83b41bd9"
+      "sha256": "807111a2fc3c0da52483de7378b506cef3356c4fe54dae932403d9931e681785"
     },
     "skills/goal-preflight/assets/outside-answer.json": {
       "mode": 420,
@@ -94,7 +94,7 @@
     },
     "skills/goal-preflight/scripts/preflight.py": {
       "mode": 493,
-      "sha256": "26753ca472c9e084f45a7f98fda35deaa13758e7c3ff33c312e0b37ce0a96ff5"
+      "sha256": "06727d29be7d0e19e0a3cb12b547c7a9681c430d31ce3911fdefa86f1c001049"
     },
     "skills/pr-review-assistant/README.md": {
       "mode": 420,

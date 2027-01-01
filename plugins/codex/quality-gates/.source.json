@@ -88,7 +88,7 @@
       "team-task",
       "goal-preflight"
     ],
-    "version": "0.5.0"
+    "version": "0.5.1"
   },
   "resources": {
     "code-review-claude/README.md": "8f5e0f223be05b76704f3bd80e6d54e45668c515db7762daf1130427e1ffe006",
@@ -101,15 +101,15 @@
     "docs/plugins/migration.md": "490e73b51ce147e8c1f10c790f0d14ce7fb5d1eca09ca536711185d214d5ee16",
     "docs/plugins/superpowers-compatibility.md": "776d6a0ca54efdc44df3d218a2062a0bdc6fca1c946e3652438dd5f65930d8db",
     "docs/plugins/team-instructions.md": "ae64c5535cbbefc4157477330eb2fff15e9185ac30f980a7913a3a6b96abd1a0",
-    "goal-preflight/SKILL.md": "40ac5d68c0297d71fe458c2349bfcf3a6345b58a604a128776c8ff25d03c47b7",
+    "goal-preflight/SKILL.md": "d1ad3178bbc6d15a80f2d05d191933673049ec4c0aecc0cbbf375ee5659ee649",
     "goal-preflight/agents/openai.yaml": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
-    "goal-preflight/assets/brief.md": "55116fdb477478e022a3f794a542638841967dcc3f7f7eb31d0fe0ef83b41bd9",
+    "goal-preflight/assets/brief.md": "807111a2fc3c0da52483de7378b506cef3356c4fe54dae932403d9931e681785",
     "goal-preflight/assets/outside-answer.json": "717ac7374dabedd0400b2647e16d1a41bc6c90b86a3610bdaa72e34d588cc5d3",
     "goal-preflight/assets/outside-prompt.md": "8c5057870162676b128e5dd7a836901bada7df5d9d41146912276dc33e32564a",
     "goal-preflight/scripts/outside_check.py": "25e0ce37b871bc0090653e7771e7578117c2d4ff65383a9494038287331e8fd0",
     "goal-preflight/scripts/outside_material.py": "7f9908445b69848a15a30d871df94646eec8a95b10e22d4b50ff1daecaa8d452",
     "goal-preflight/scripts/outside_send.py": "436f80408c0ef3ca651a2aca18de0d984e6170097fb985bd788c1ff991a81d1b",
-    "goal-preflight/scripts/preflight.py": "26753ca472c9e084f45a7f98fda35deaa13758e7c3ff33c312e0b37ce0a96ff5",
+    "goal-preflight/scripts/preflight.py": "06727d29be7d0e19e0a3cb12b547c7a9681c430d31ce3911fdefa86f1c001049",
     "pr-review-assistant/README.md": "01bf20ce053afa030169f3b5981cc6ab0ac7b51e15ab270893fbb44fd3c162c0",
     "pr-review-assistant/SKILL.md": "43406539bddf59429f87b98d1c2d8eb55989023814d607ea1e97a1f6d94fc9cb",
     "pr-review-assistant/scripts/review_pr.sh": "624fc964d9a614f13a3bb5522b09817da43f5618411058b762142eff25f7f717",
