@@ -86,11 +86,11 @@
       "technical-proposal-review",
       "ui-design-analyzer"
     ],
-    "version": "0.2.7"
+    "version": "0.2.8"
   },
   "resources": {
     "assumption-extractor/SKILL.md": "baded6842af910b0abbef9692dc2eb16a5a41dd507af02e963cabbc168449080",
-    "brainstorming/SKILL.md": "3b545d516acfa34dc4e64bf6514e179f4bdaab2308170e5bbb4bc7592eef3c03",
+    "brainstorming/SKILL.md": "20711d57e70b0ad2da40c44ca70c13f457ea640ca12c6fd47d1a845859638717",
     "brainstorming/scripts/frame-template.html": "fb22ba9d47f3b83b56e0a95d52a3c2727db03b0d4365078d92c850293a62457b",
     "brainstorming/scripts/helper.js": "e763d82f32b4ebb320be2f0d08449d3e5a0585778edf5c407c1fdab3f39976a5",
     "brainstorming/scripts/server.cjs": "ea81185f581897c67d4b417eeb9bc7a158c50e0932c73047054fe53efc2683ef",

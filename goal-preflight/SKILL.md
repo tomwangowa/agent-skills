@@ -9,8 +9,9 @@ disable-model-invocation: true
 ## Invocation Policy
 
 Run this skill only when the user explicitly invokes it, such as
-`/goal-preflight <what to build or fix>`. A matching task or another skill's
-suggestion does not authorize it.
+`/goal-preflight <what to build or fix>` or
+`/goal-preflight <path of an approved design document>`. A matching task or
+another skill's suggestion does not authorize it.
 
 ## What it does
 
@@ -30,13 +31,17 @@ in the project, which stays out of git.
 1. **Ground.** Read the code the task touches, its tests, and any `verify-*`
    skill in the project. Restate the goal in one or two sentences.
 
+   When the request names a design document, read it now and follow **Starting
+   from a design document** below as well.
+
    When the change is small and clear, and a mistake would be cheap to undo,
    say so before you create anything: preparing took about 15 minutes and over
    100,000 tokens in trials on two very small programs. Offer to make the
    change directly instead, and wait for the answer. If the user accepts, this
    skill ends here and you work as you would without it. Do not ask when the
-   user already said to prepare it anyway. A change that can lose someone's
-   data is not small, however few lines it takes.
+   user already said to prepare it anyway, or named an approved design
+   document. A change that can lose someone's data is not small, however few
+   lines it takes.
 
    If the current branch is `main` or `master`, or has someone's uncommitted
    work, create a new branch in its own worktree and continue there.
@@ -125,6 +130,34 @@ in the project, which stays out of git.
     for them, the list of operations, anything left to a person and why, the
     paid limit, every REMIND line and what the preflight cannot tell, the folder to open Claude Code
     in, and the `/goal` line in a code block. Stop there.
+
+## Starting from a design document
+
+The document settles what the user wants. It does not show how the platform
+behaves, so steps 3 to 5 still run in full.
+
+- Read the whole document before you create a worktree: a file that is not
+  committed does not follow you there. If you cannot read it, stop and ask for
+  the right path; do not work from what you remember of it.
+- Copy what it settles into the brief, because the run reads the brief and not
+  the document: the goal under 目標, decisions under 使用者已決定的事, what is
+  out of scope under 不可以做. Leave out no decision. Do not copy its `#` and
+  `##` headings: the preflight reads the brief by those.
+- Every behavior, edge case, error and success criterion it names becomes a row
+  in step 3, so that the completion check covers it. One that only a person can
+  judge goes under 留給人的檢查 with the reason.
+- What it marks as an assumption or `NOT VERIFIED` goes under 已知的事實 as a
+  guess. When it can be tried here, it is also a row under 依賴的外部行為, so that
+  step 5 tries it. Try to make it fail: two commands started together may never
+  overlap, and that proves nothing. If it holds, write down under which
+  conditions. When it cannot be tried before the work is live, leave it a guess
+  without a row and name it in step 10.
+- In step 6, do not ask again what it settles. Ask what it leaves open, where it
+  contradicts itself and where a trial contradicts it; for the last two, show
+  both sides. Permissions, tests to change and rules that would stop the run are
+  still asked unless the document answers them.
+- When something contradicts the document after step 6, stop and ask. Do not
+  take your own recommendation over a decision the user approved.
 
 ## Rules
 
