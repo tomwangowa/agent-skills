@@ -17,6 +17,7 @@
 | [sepia](./sepia/SKILL.md) | content-generation | promoted | model | yes | no | yes |
 | [brainstorming](./brainstorming/SKILL.md) | design-planning | promoted | model | yes | yes | yes |
 | [claude-workflow-designer](./claude-workflow-designer/SKILL.md) | design-planning | promoted | user | yes | no | yes |
+| [goal-preflight](./goal-preflight/SKILL.md) | design-planning | experimental | user | yes | no | no |
 | [raise-the-bar](./raise-the-bar/SKILL.md) | design-planning | experimental | user | yes | no | yes |
 | [spec-gap-finder](./spec-gap-finder/SKILL.md) | design-planning | promoted | model | yes | no | yes |
 | [team-task](./team-task/SKILL.md) | design-planning | experimental | user | yes | no | no |

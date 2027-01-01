@@ -217,6 +217,12 @@ categories:
         triggers:
           - "raise-the-bar"
 
+      - id: goal-preflight
+        triggers:
+          - "goal-preflight"
+          - "全自動開發"
+          - "準備 /goal"
+
       - id: team-task
         triggers:
           - "team-task"

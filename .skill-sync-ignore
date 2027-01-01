@@ -30,4 +30,5 @@ plugins
 /scripts
 /skills-catalog.json
 /tests
+goal-preflight/
 team-task/
