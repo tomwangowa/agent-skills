@@ -130,10 +130,27 @@ On the task's branch, type `/quality-gates:team-task <purpose>`. Claude Code edi
 1. Install `gitleaks`, for example `brew install gitleaks`. Nothing is sent without a secret scanner.
 2. To use Codex, log in to its dedicated folder once: `mkdir -p ~/.codex-team-task && CODEX_HOME=~/.codex-team-task codex login`.
 3. To use omp, set up its model provider first.
+4. To add Grok (`quality-gates` 0.5.0 or later), say so in your request and log in to its dedicated folder once: `mkdir -p ~/.grok-goal-preflight && GROK_HOME=~/.grok-goal-preflight grok login`.
 
-It also works without Codex or omp: a new Claude subagent takes the missing tool's place.
+It also works without Codex or omp: a new Claude subagent takes the missing tool's place. Grok is never replaced; without it the task just has one opinion fewer.
 
 **Expect:** first a brief that lists the data to be sent, the models and the number of calls; nothing starts until you approve it. At the end you get a review report. It never commits for you. Check that your company allows the project's code to be sent to these services.
+
+## 12. Prepare a task that runs without you
+
+**Claude Code only. Package:** `quality-gates` 0.5.0 or later.
+
+Type `/quality-gates:goal-preflight <what to build or fix>`, or give it the path of an approved design document.
+
+**Expect:** one round of questions, then a brief, a completion check that was tried on the real product, and a `/goal` line to paste. Nothing goes to Codex or Grok unless you agree.
+
+## 13. See the Git state of all your repositories
+
+**Package:** `repo-workflow` 0.4.0 or later. Needs Git and Perl.
+
+Type `/repo-workflow:git-status-tui` in Claude Code or `$git-status-tui` in Codex.
+
+**Expect:** one panel with branches, changes and worktrees. It only reads and never fetches, so the remote state is as old as your last fetch.
 
 ## Quick package map
 

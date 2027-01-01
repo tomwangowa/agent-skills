@@ -6,7 +6,6 @@ answers are text from outside: they are stored for Claude to try out, and nothin
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
@@ -19,13 +18,13 @@ import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import quote
 
+# First, because it finds the folder of team-task, where the other three are.
+from outside_material import (STATE, build_copy, goal_names, joined, load_consent, refuse_incomplete_task, refuse_kept_back_content,
+                              require_consent, save_record, shown)
 import outside_grok
 import tt_agents
 import tt_repo
-from outside_material import (STATE, build_copy, goal_names, joined, load_consent, refuse_incomplete_task, refuse_kept_back_content,
-                              require_consent, save_record, shown)
 from tt_repo import TeamTaskError
 
 ASSETS = Path(__file__).resolve().parents[1] / 'assets'
@@ -33,9 +32,6 @@ EVIDENCE = '.goal/evidence'
 MAX_ROUNDS, MAX_CALLS, MAX_HOLES = 2, 4, 8
 AGENTS = {'codex': 'Codex', 'grok': 'Grok'}
 assert MAX_ROUNDS * len(AGENTS) <= MAX_CALLS  # so counting the rounds is enough
-# The login is not ours to read. Seen with Grok 1.0.122: the other two name the folder of every run, and hold no prompt, no
-# answer and no content. A warning after each call would soon be ignored.
-SEARCHED_NEVER = ('auth.json', 'sessions/sandbox-events.jsonl', 'logs/unified.jsonl')
 ENDING = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
@@ -108,26 +104,12 @@ def _interrupted_later() -> Iterator[None]:
         signal.pthread_sigmask(signal.SIG_SETMASK, before)
 
 
-@contextlib.contextmanager
-def _locked(path: Path, busy: str) -> Iterator[None]:
-    with open(path, 'w') as handle:
-        try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise TeamTaskError(busy) from None
-        yield
-
-
 # --- one agent -----------------------------------------------------------------------------
-
-def _need_program(name: str) -> None:
-    if not shutil.which(name):
-        raise TeamTaskError(f'{name} is not installed')
-
 
 @contextlib.contextmanager
 def _codex_ready(choice: dict) -> Iterator[None]:
-    _need_program('codex')
+    if not shutil.which('codex'):
+        raise TeamTaskError('codex is not installed')
     home = tt_agents.codex_home()
     try:
         tt_agents.ensure_login(home)
@@ -138,21 +120,8 @@ def _codex_ready(choice: dict) -> Iterator[None]:
     yield
 
 
-@contextlib.contextmanager
-def _grok_ready(choice: dict) -> Iterator[None]:
-    """Keep the folder of Grok to ourselves until this ends: another run would rewrite the settings that were checked."""
-    _need_program('grok')
-    home = outside_grok.grok_home()
-    outside_grok.make_home(home)
-    with _locked(home / 'goal-preflight.lock', 'another outside check is using the Grok folder'):
-        outside_grok.write_settings(home)
-        outside_grok.ensure_login(home)
-        outside_grok.ensure_isolated(home)
-        yield
-
-
 # In this order, so that nothing slow lies between the checks of Grok and its call.
-READY = {'codex': _codex_ready, 'grok': _grok_ready}
+READY = {'codex': _codex_ready, 'grok': lambda choice: outside_grok.ready()}
 
 
 def _prompt() -> str:
@@ -178,99 +147,10 @@ def call_codex(copy: Path, choice: dict, work: Path) -> dict:
     return {'answer': answer, 'model': choice['codex_model'], 'cost_usd': None}
 
 
-def _removed(path: Path, name: str, left: list[str]) -> None:
-    """Remove a file, a link or a whole folder. What stays is added to `left` by its `name`. Links are not followed."""
-    try:
-        if path.is_dir() and not path.is_symlink():
-            shutil.rmtree(path)
-        else:
-            path.unlink()
-    except OSError as exc:
-        left.append(f'{name} (could not be removed: {exc})')
-
-
-def _naming(home: Path, copy: Path, since: float) -> list[str]:
-    """The files in the folder of Grok, written `since` then, that hold the path of the copy: a trace we do not know yet."""
-    marks, found = (os.fsencode(copy), quote(str(copy), safe='').encode()), []
-    for folder, children, files in os.walk(home):
-        here = Path(folder).relative_to(home).as_posix()
-        if here == '.':
-            children[:] = [name for name in children if name != 'vendor']
-        for file in files:
-            path, name = Path(folder, file), file if here == '.' else f'{here}/{file}'
-            if name in SEARCHED_NEVER or path.is_symlink():
-                continue
-            try:
-                if path.is_file() and path.stat().st_mtime >= since and any(mark in path.read_bytes() for mark in marks):
-                    found.append(name)
-            except OSError as exc:
-                found.append(f'{name} (could not be read: {exc})')
-    return sorted(found)
-
-
-def _remove_traces(home: Path, copy: Path, before: set[str], since: float, expected: bool) -> str:
-    """Remove what Grok stored about this copy, which holds all that it has read; return what else is left, or ''.
-
-    `before` are the entries of its sessions folder before the call, which began at `since`. The folder is ours alone while
-    the call runs. A conversation is `expected` from a run that got far enough; one that failed early may have stored none.
-    """
-    def ours(folder: Path) -> bool:
-        try:
-            # Grok cannot use a name of more than 255 bytes. It then makes up a shorter one and notes the path in here.
-            return folder.name == quote(str(copy), safe='') or (folder / '.cwd').read_bytes() == os.fsencode(copy)
-        except OSError:
-            return False
-    sessions, left, warnings = home / 'sessions', [], []
-    try:
-        # An index of all conversations, with prompts and answers. Grok builds it again. It is removed as a whole, because
-        # the text of a deleted row can stay in the file.
-        for path in sorted(sessions.glob('session_search.sqlite*')):
-            _removed(path, path.name, left)
-        temp = sessions / 'tmp'
-        if temp.is_symlink():
-            left.append('tmp (is a link, and was not followed)')
-        elif temp.is_dir():
-            for path in sorted(temp.iterdir()):
-                _removed(path, f'tmp/{path.name}', left)
-        new = [name for name in sorted(set(os.listdir(sessions)) - before) if not name.startswith('session_search.sqlite')]
-    except OSError as exc:
-        return f"Grok may have left project files in {sessions}: {'; '.join([*left, str(exc)])}"
-    for name in new:
-        if ours(sessions / name):
-            _removed(sessions / name, name, left)
-        else:
-            left.append(name)
-    if left:
-        warnings.append(f"Grok left something in {sessions}, which may hold project files: {', '.join(left)}")
-    elif expected and not new:
-        warnings.append(f'Grok left no conversation in {sessions}, so it may have stored project files somewhere else')
-    try:
-        named = _naming(home, copy, since)
-    except OSError as exc:
-        named = [str(exc)]
-    if named:
-        warnings.append(f"these files in {home} hold the path of the copy, and may hold more of the project: {joined(named)}")
-    return '. '.join(warnings)
-
-
 def call_grok(copy: Path, choice: dict) -> dict:
     """Has one more field than the answer of Codex: `warning`, about what was left behind, or ''."""
-    home, model = outside_grok.grok_home(), choice['grok_model']
     schema = json.loads((ASSETS / 'outside-answer.json').read_text(encoding='utf-8'))
-    argv = outside_grok.grok_argv(home, copy, _prompt(), schema, model)
-    # A second earlier, because some file systems keep only whole seconds.
-    before, since, code = set(os.listdir(home / 'sessions')), time.time() - 1, None
-    try:
-        code, stdout, stderr = tt_agents.run(argv, None, copy, outside_grok.grok_env(home), tt_agents.CALL_TIMEOUT)
-    finally:
-        warning = _remove_traces(home, copy, before, since, expected=code in (0, tt_agents.TIMED_OUT))
-        if warning:
-            # At once, because an interrupted command shows no results.
-            print(f'WARNING: {shown(warning)}', file=sys.stderr)
-    try:
-        return {**outside_grok.parse(code, stdout, stderr, schema, model), 'warning': warning}
-    except TeamTaskError as exc:
-        raise TeamTaskError(f'{exc}. {warning}' if warning else str(exc)) from exc
+    return outside_grok.call(copy, _prompt(), schema, choice['grok_model'])
 
 
 def _ask(calls: dict[str, Callable[[], dict]]) -> dict[str, dict]:
@@ -444,7 +324,7 @@ def send(root: Path) -> int:
     if temp.is_relative_to(root.resolve()):
         raise TeamTaskError(f'the folder for temporary files, {temp}, is in the project: set TMPDIR to another one')
     with _one_interruption() as ignore_signals, \
-            _locked(root / STATE / 'send.lock', 'another send for this task is still running'):
+            outside_grok.locked(root / STATE / 'send.lock', 'another send for this task is still running'):
         _next_round(root)  # before anything slow
         with tempfile.TemporaryDirectory(prefix='goal-preflight-') as work:
             try:

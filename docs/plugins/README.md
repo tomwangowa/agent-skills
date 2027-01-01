@@ -6,9 +6,9 @@
 
 | 套件 | 常見用途 |
 | --- | --- |
-| quality-gates | 程式審查、驗證和品質檢查 |
+| quality-gates | 程式審查、驗證、多 AI 協作和無人看管執行前的準備 |
 | technical-decisions | 需求釐清、技術研究與方案比較 |
-| repo-workflow | 理解 repo、建立隔離工作、交接與接續 |
+| repo-workflow | 理解 repo、查看 Git 狀態、建立隔離工作、交接與接續 |
 | content-tools | 簡報、翻譯和文字整理 |
 | work-journal | 記錄工作、查決定和整理報告 |
 | session-preferences | 設定回應方式與後續選項 |

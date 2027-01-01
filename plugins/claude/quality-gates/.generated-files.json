@@ -2,15 +2,15 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "99a1a83bb9e3aa7160da72ed94d8c839db2f3610079f9b9c88b0fa00d84f1ad8"
+      "sha256": "e7da5fe8e2c7d49b38a11b02630bec5afd1949ce8b913c4da44f9064457b973f"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "f31b37d62d3cf0c4fb3292e88550156062b5c2dfb000cd9f9d93cfcecaaf6d91"
+      "sha256": "cb3aa91b4b856ac0b901e8d246236d23fff49cf56f321041c85e5b5937602024"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "1f84ab5a6a30ba676272534cd8b12253cfccbb5d25b43e0b396fc94541035836"
+      "sha256": "5da47ded42ac6bd336753bb14d2f9383446ae4b41b1cfada0dcdccd806f97d22"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -60,6 +60,42 @@
       "mode": 420,
       "sha256": "33fca1f0439c62005ff219efa00e674e4491f4373df946cfc3ec6464b2470a76"
     },
+    "skills/goal-preflight/SKILL.md": {
+      "mode": 420,
+      "sha256": "40ac5d68c0297d71fe458c2349bfcf3a6345b58a604a128776c8ff25d03c47b7"
+    },
+    "skills/goal-preflight/agents/openai.yaml": {
+      "mode": 420,
+      "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
+    },
+    "skills/goal-preflight/assets/brief.md": {
+      "mode": 420,
+      "sha256": "55116fdb477478e022a3f794a542638841967dcc3f7f7eb31d0fe0ef83b41bd9"
+    },
+    "skills/goal-preflight/assets/outside-answer.json": {
+      "mode": 420,
+      "sha256": "717ac7374dabedd0400b2647e16d1a41bc6c90b86a3610bdaa72e34d588cc5d3"
+    },
+    "skills/goal-preflight/assets/outside-prompt.md": {
+      "mode": 420,
+      "sha256": "8c5057870162676b128e5dd7a836901bada7df5d9d41146912276dc33e32564a"
+    },
+    "skills/goal-preflight/scripts/outside_check.py": {
+      "mode": 420,
+      "sha256": "25e0ce37b871bc0090653e7771e7578117c2d4ff65383a9494038287331e8fd0"
+    },
+    "skills/goal-preflight/scripts/outside_material.py": {
+      "mode": 420,
+      "sha256": "7f9908445b69848a15a30d871df94646eec8a95b10e22d4b50ff1daecaa8d452"
+    },
+    "skills/goal-preflight/scripts/outside_send.py": {
+      "mode": 420,
+      "sha256": "436f80408c0ef3ca651a2aca18de0d984e6170097fb985bd788c1ff991a81d1b"
+    },
+    "skills/goal-preflight/scripts/preflight.py": {
+      "mode": 493,
+      "sha256": "26753ca472c9e084f45a7f98fda35deaa13758e7c3ff33c312e0b37ce0a96ff5"
+    },
     "skills/pr-review-assistant/README.md": {
       "mode": 420,
       "sha256": "01bf20ce053afa030169f3b5981cc6ab0ac7b51e15ab270893fbb44fd3c162c0"
@@ -98,11 +134,11 @@
     },
     "skills/skills-catalog.json": {
       "mode": 420,
-      "sha256": "05519ac60e3e463ed7a3a8a92427aa8837feb7b1cb37031135f2bca354ed22a8"
+      "sha256": "e5a6e9dca65eeaadf9e8b5a0a9cdee4a1e5cf17f4d176c2d3eaa621eb671d8d5"
     },
     "skills/team-task/SKILL.md": {
       "mode": 420,
-      "sha256": "3284670db91eded656fed8e8012e1400fba2154c672d2436669ccb187cde9634"
+      "sha256": "0abb0c300ffde7897796e7b6054d6e0cf8b44e97722ef08ef7c41c24800fb62e"
     },
     "skills/team-task/prompts/code-followup.md": {
       "mode": 420,
@@ -126,11 +162,11 @@
     },
     "skills/team-task/schema/adoptions.json": {
       "mode": 420,
-      "sha256": "78074924f1743c2cfe2cbf8c534bcd0e7b66313b9f4afb20462a0898de5ee7a6"
+      "sha256": "42154328c5ff00faccc9eebc05fd90e92336f8341267301afca843886516d6ae"
     },
     "skills/team-task/schema/brief.json": {
       "mode": 420,
-      "sha256": "2c3d52f5ca075cda4c0d1b18f5206905db0aaa53dfb296c1813943a4609377d7"
+      "sha256": "d4b7fe5a019e73b23ae10068e5fb69890f9916e644bc4c6f54f8b75056af8be2"
     },
     "skills/team-task/schema/debate.json": {
       "mode": 420,
@@ -148,17 +184,25 @@
       "mode": 420,
       "sha256": "8e6f2c487210d7f00dcf43a580a33a9e5f42e3f152a35d3484d6c5c64c855310"
     },
+    "skills/team-task/scripts/grok_isolation.py": {
+      "mode": 420,
+      "sha256": "33290c4e25077e8d558827d9a0907fdfe1548d455ca4a3ec44396870388a335a"
+    },
     "skills/team-task/scripts/isolation_check.py": {
       "mode": 420,
       "sha256": "fc6fe7f8aa528a37ef2caea6e1b21b1308856df02dc04fa26ae28e982a8cfb1a"
     },
+    "skills/team-task/scripts/outside_grok.py": {
+      "mode": 420,
+      "sha256": "05bc38cb6c4bb9119c262ead5fd92d5da40f90790a3d6a30d3d1ecd7b95fb004"
+    },
     "skills/team-task/scripts/team_task.py": {
       "mode": 420,
-      "sha256": "88952a41e4ef03fa4e6c6fbed6bd359baf1409930815f6b11926ecafadc1ad49"
+      "sha256": "5d2ede47e857091711326bf0e77ba5f3b62b4d08dc78d9c67b1ac9df4c090297"
     },
     "skills/team-task/scripts/tt_agents.py": {
       "mode": 420,
-      "sha256": "ea82238b84ad7ddf76ae1725d15d627c336eea7f256e728295e448f11851544d"
+      "sha256": "405879342fd12acf342883b500628d549401c8e86c954f58d324329981de5aba"
     },
     "skills/team-task/scripts/tt_repo.py": {
       "mode": 420,

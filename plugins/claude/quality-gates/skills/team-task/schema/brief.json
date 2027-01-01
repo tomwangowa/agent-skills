@@ -61,6 +61,9 @@
     },
     "omp_model": {
       "type": "string"
+    },
+    "grok_model": {
+      "type": "string"
     }
   }
 }

@@ -10,7 +10,8 @@ disable-model-invocation: true
 
 Run this skill only when the user explicitly invokes it, such as
 `/goal-preflight <what to build or fix>` or
-`/goal-preflight <path of an approved design document>`. A matching task or
+`/goal-preflight <path of an approved design document>`. Installed from the
+`quality-gates` plugin, it is `/quality-gates:goal-preflight`. A matching task or
 another skill's suggestion does not authorize it.
 
 ## What it does
@@ -47,7 +48,7 @@ in the project, which stays out of git.
    named no design document and pstack is installed, say before step 2 that they
    can first run `/pstack:architect`, which you cannot: ask it to stop at the
    design without writing code, save the result as a document, and start again
-   with `/goal-preflight <path>`. Recommend going on without it, and wait for the
+   with the same command and `<path>`. Recommend going on without it, and wait for the
    answer. Never ask this together with the question above.
 
    If the current branch is `main` or `master`, or has someone's uncommitted

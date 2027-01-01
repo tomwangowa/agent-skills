@@ -16,7 +16,7 @@ from unittest import mock
 
 from team_task_support import ROOT, RepoCase
 
-SCRIPTS = ROOT / 'goal-preflight/scripts'
+SCRIPTS = ROOT / 'team-task/scripts'
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['holes'],

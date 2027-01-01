@@ -103,7 +103,7 @@ digraph brainstorming {
     "User reviews spec?" [shape=diamond];
     "Next step?" [shape=diamond];
     "Invoke writing-plans skill" [shape=doublecircle];
-    "Give the /goal-preflight line and stop" [shape=doublecircle];
+    "Give the goal-preflight line and stop" [shape=doublecircle];
 
     "Explore project context" -> "Scope escalation check";
     "Scope escalation check" -> "User invokes role-orchestrator" [label="medium/large, user agrees"];
@@ -123,12 +123,12 @@ digraph brainstorming {
     "User reviews spec?" -> "Write design doc" [label="changes requested"];
     "User reviews spec?" -> "Next step?" [label="approved"];
     "Next step?" -> "Invoke writing-plans skill" [label="default"];
-    "Next step?" -> "Give the /goal-preflight line and stop" [label="user picks an unattended run"];
+    "Next step?" -> "Give the goal-preflight line and stop" [label="user picks an unattended run"];
 }
 ```
 
 **The terminal state is invoking writing-plans**, or giving the user the
-`/goal-preflight` line when they pick an unattended run. After brainstorming,
+`goal-preflight` line when they pick an unattended run. After brainstorming,
 invoke only `writing-plans`; do NOT invoke frontend-design, mcp-builder, or
 another implementation skill.
 
@@ -412,10 +412,14 @@ self-review. Only proceed once user approves.
 
 **Offer an unattended run** in that same review message when all of these hold:
 - you run in Claude Code;
-- `~/.claude/skills/goal-preflight/SKILL.md` or the project's
-  `.claude/skills/goal-preflight/SKILL.md` exists. Test these exact paths, for
-  example with `test -f`: the skill is user-only, so it may be missing from
-  your skill list, and a search may not follow a symlinked folder;
+- any one of these exists. Test the exact paths, for example with `test -f`: the
+  skill is user-only, so it may be missing from your skill list, and a search
+  may not follow a symlinked folder:
+  - plugin: `skills/goal-preflight/SKILL.md` inside the `installPath` that
+    `~/.claude/plugins/installed_plugins.json` gives for `quality-gates@…`
+    (versions before 0.5.0 lack it);
+  - standalone: `~/.claude/skills/goal-preflight/SKILL.md` or the project's
+    `.claude/skills/goal-preflight/SKILL.md`;
 - the work is more than a trivial task;
 - the user has not already said what comes next.
 
@@ -433,7 +437,14 @@ second approval; any other change does.
 
 **Transition:**
 - User picked the unattended run, now or earlier → do not invoke
-  `writing-plans`. Give this line with the spec's absolute path and stop:
+  `writing-plans`. Give one line with the spec's absolute path and stop. When
+  the plugin has the skill:
+
+  ```
+  /quality-gates:goal-preflight <absolute path of the spec>
+  ```
+
+  When only the standalone skill exists:
 
   ```
   /goal-preflight <absolute path of the spec>
@@ -624,8 +635,8 @@ If the user agreed to the companion, read the detailed guide before proceeding:
 - **role-orchestrator** — for medium/large projects, escalate to the
   PM → RD pipeline instead of brainstorming (see Phase 1.5)
 - **superpowers:writing-plans** — the default downstream skill (design → plan)
-- **goal-preflight** — user-only, Claude Code only, installed separately:
-  prepares an unattended `/goal` run from the approved spec (see Phase 6)
+- **goal-preflight** — user-only, Claude Code only, in the `quality-gates`
+  plugin from 0.5.0: prepares an unattended `/goal` run from the approved spec (see Phase 6)
 - **tech-feasibility** — REQUIRED in Phase 4 for technical decisions
 - **critical-research** — REQUIRED in Phase 4 for factual claims
 - **assumption-extractor** — invoke after tech-feasibility to surface

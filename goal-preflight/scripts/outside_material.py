@@ -14,6 +14,7 @@ TEAM_TASK = Path(__file__).resolve().parents[2] / 'team-task/scripts'
 sys.path.insert(0, str(TEAM_TASK))
 try:
     import tt_repo
+    from outside_grok import joined, shown  # noqa: F401  (the other modules of this skill take them from here)
 except ImportError as exc:
     sys.exit(f'outside check is not available: {exc}, looked in {TEAM_TASK}')
 
@@ -30,17 +31,6 @@ class Material:
     files: list[str]
     goal_files: list[str]
     skipped: list[dict]
-
-
-# --- names in messages ---------------------------------------------------------------------
-
-def shown(text: str) -> str:
-    """A name without the characters that could move the cursor, hide text or start a line of their own."""
-    return ''.join(c if c.isprintable() else c.encode('unicode_escape').decode('ascii') for c in text)
-
-
-def joined(names: list[str]) -> str:
-    return ', '.join(map(shown, names[:20])) + (f' and {len(names) - 20} more' if len(names) > 20 else '')
 
 
 # --- what is sent --------------------------------------------------------------------------

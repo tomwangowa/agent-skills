@@ -1,27 +1,28 @@
-"""How goal-preflight starts the Grok CLI, and what counts as an answer from it.
+"""How team-task and goal-preflight start the Grok CLI, what counts as an answer from it, and what is cleaned up after it.
 
 Grok can read only the copy it is given: the sandbox keeps it from other files, and the deny rules from the folder with its
 own settings and login, which the sandbox has to leave open.
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
 import shlex
 import shutil
 import sys
-from collections.abc import Mapping
+import time
+from collections.abc import Iterator, Mapping
 from pathlib import Path
+from urllib.parse import quote
 
-TEAM_TASK = Path(__file__).resolve().parents[2] / 'team-task/scripts'
-sys.path.insert(0, str(TEAM_TASK))
-try:
-    import tt_agents
-    from tt_repo import EXIT_AGENT, EXIT_GATE, TeamTaskError
-except ImportError as exc:
-    sys.exit(f'outside check is not available: {exc}, looked in {TEAM_TASK}')
+import tt_agents
+from tt_repo import EXIT_AGENT, EXIT_GATE, TeamTaskError
 
+# The names of the folder, of its variable and of the lock come from goal-preflight, which had them first. They stay, so that an
+# older version never uses the folder at the same time, and nobody has to log in again.
 DEFAULT_HOME = '~/.grok-goal-preflight'
 TOOLS = 'read_file,grep,list_dir'
 MAX_TURNS = 60
@@ -46,10 +47,32 @@ LOADED = {'hooks', 'hooks-paths', 'disabled-hooks', 'team_hooks.json', 'settings
           'agents.md', 'agents.override.md', 'agent.md', 'claude.md', 'claude.local.md', 'grok.md', '.claude',
           'rules', 'skills', 'commands', 'plugins', 'installed-plugins', 'extensions', 'agents', 'roles', 'personas', 'workflows',
           'bundled', 'bundles', 'mcp.json', '.mcp.json', 'lsp.json', 'node_modules', '.node_modules', 'package.json', '.npmrc'}
+# The login is not ours to read. Seen with Grok 1.0.122: the other two name the folder of every run, and hold no prompt, no
+# answer and no content. A warning after each call would soon be ignored.
+SEARCHED_NEVER = ('auth.json', 'sessions/sandbox-events.jsonl', 'logs/unified.jsonl')
 # These act on every run, also on those of the isolation check.
 SYSTEM_SETTINGS = ('/etc/grok/requirements.toml', '/etc/grok/managed_config.toml', '/etc/claude-code/managed-settings.json',
                    '/Library/Application Support/ClaudeCode/managed-settings.json', '/Library/Managed Preferences/ai.x.grok.plist',
                    f"/Library/Managed Preferences/{os.environ.get('USER', '')}/ai.x.grok.plist")
+
+
+class NoAnswer(TeamTaskError):
+    """Grok was called and gave nothing usable. The `warning` about what it left behind is also kept apart from the `reason`."""
+
+    def __init__(self, reason: str, warning: str):
+        super().__init__(f'{reason}. {warning}' if warning else reason, EXIT_AGENT)
+        self.reason, self.warning = reason, warning
+
+
+# --- names in messages ---------------------------------------------------------------------
+
+def shown(text: str) -> str:
+    """A name without the characters that could move the cursor, hide text or start a line of their own."""
+    return ''.join(c if c.isprintable() else c.encode('unicode_escape').decode('ascii') for c in text)
+
+
+def joined(names: list[str]) -> str:
+    return ', '.join(map(shown, names[:20])) + (f' and {len(names) - 20} more' if len(names) > 20 else '')
 
 
 # --- how it is started ---------------------------------------------------------------------
@@ -136,7 +159,7 @@ def _copy_search_tool(home: Path) -> None:
 def make_home(home: Path) -> None:
     """Create the folder, unless it is the one that the user works with: nothing may be written there."""
     if home.resolve() == Path('~/.grok').expanduser().resolve():
-        raise TeamTaskError(f"{home} is the user's own Grok folder; goal-preflight needs a separate one")
+        raise TeamTaskError(f"{home} is the user's own Grok folder; a separate one is needed here")
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
 
 
@@ -147,7 +170,7 @@ def write_settings(home: Path, extra: str = '') -> None:
     for folder in (home / 'sessions', home / 'sessions/tmp'):
         # The traces of a run are removed from there, which must not reach files that belong to something else.
         if folder.is_symlink():
-            raise TeamTaskError(f'{folder} is a link; goal-preflight needs a folder of its own there', EXIT_GATE)
+            raise TeamTaskError(f'{folder} is a link; a real folder is needed there', EXIT_GATE)
     (home / 'sessions/tmp').mkdir(parents=True, exist_ok=True)
     (home / 'config.toml').write_text(CONFIG + extra, encoding='utf-8')
     (home / 'sandbox.toml').write_text(SANDBOX, encoding='utf-8')
@@ -270,3 +293,141 @@ def parse(code: int, stdout: str, stderr: str, schema: dict, model: str) -> dict
     if any(name != model and not name.startswith(f'{model}-') for name in used):
         raise refused(f"it used {', '.join(sorted(used))}, not {model}")
     return {'answer': answer, 'model': ', '.join(sorted(used)), 'cost_usd': cost if type(cost) in (int, float) else None}
+
+
+# --- the folder while it is in use ---------------------------------------------------------
+
+@contextlib.contextmanager
+def locked(path: Path, busy: str) -> Iterator[None]:
+    with open(path, 'w') as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise TeamTaskError(busy) from None
+        yield
+
+
+@contextlib.contextmanager
+def _logged_in() -> Iterator[Path]:
+    """The folder of Grok, for ourselves until this ends: another run would rewrite the settings that were checked."""
+    if not shutil.which('grok'):
+        raise TeamTaskError('grok is not installed')
+    home = grok_home()
+    make_home(home)
+    with locked(home / 'goal-preflight.lock', 'another task is using the Grok folder'):
+        write_settings(home)
+        ensure_login(home)
+        yield home
+
+
+@contextlib.contextmanager
+def ready() -> Iterator[None]:
+    """Everything that has to hold before `call`, and the folder of Grok for ourselves until this ends."""
+    with _logged_in() as home:
+        ensure_isolated(home)
+        yield
+
+
+def setup_problem() -> str:
+    """Why Grok could not be called right now, or ''. Calls no model and leaves out the slow isolation check."""
+    try:
+        with _logged_in():
+            return ''
+    except Exception as exc:  # only a hint, which must never stop a task
+        return str(exc)
+
+
+# --- one call and its traces ---------------------------------------------------------------
+
+def _removed(path: Path, name: str, left: list[str]) -> None:
+    """Remove a file, a link or a whole folder. What stays is added to `left` by its `name`. Links are not followed."""
+    try:
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+    except OSError as exc:
+        left.append(f'{name} (could not be removed: {exc})')
+
+
+def _naming(home: Path, copy: Path, since: float) -> list[str]:
+    """The files in the folder of Grok, written `since` then, that hold the path of the copy: a trace we do not know yet."""
+    marks, found = (os.fsencode(copy), quote(str(copy), safe='').encode()), []
+    for folder, children, files in os.walk(home):
+        here = Path(folder).relative_to(home).as_posix()
+        if here == '.':
+            children[:] = [name for name in children if name != 'vendor']
+        for file in files:
+            path, name = Path(folder, file), file if here == '.' else f'{here}/{file}'
+            if name in SEARCHED_NEVER or path.is_symlink():
+                continue
+            try:
+                if path.is_file() and path.stat().st_mtime >= since and any(mark in path.read_bytes() for mark in marks):
+                    found.append(name)
+            except OSError as exc:
+                found.append(f'{name} (could not be read: {exc})')
+    return sorted(found)
+
+
+def _remove_traces(home: Path, copy: Path, before: set[str], since: float, expected: bool) -> str:
+    """Remove what Grok stored about this copy, which holds all that it has read; return what else is left, or ''.
+
+    `before` are the entries of its sessions folder before the call, which began at `since`. The folder is ours alone while
+    the call runs. A conversation is `expected` from a run that got far enough; one that failed early may have stored none.
+    """
+    def ours(folder: Path) -> bool:
+        try:
+            # Grok cannot use a name of more than 255 bytes. It then makes up a shorter one and notes the path in here.
+            return folder.name == quote(str(copy), safe='') or (folder / '.cwd').read_bytes() == os.fsencode(copy)
+        except OSError:
+            return False
+    sessions, left, warnings = home / 'sessions', [], []
+    try:
+        # An index of all conversations, with prompts and answers. Grok builds it again. It is removed as a whole, because
+        # the text of a deleted row can stay in the file.
+        for path in sorted(sessions.glob('session_search.sqlite*')):
+            _removed(path, path.name, left)
+        temp = sessions / 'tmp'
+        if temp.is_symlink():
+            left.append('tmp (is a link, and was not followed)')
+        elif temp.is_dir():
+            for path in sorted(temp.iterdir()):
+                _removed(path, f'tmp/{path.name}', left)
+        new = [name for name in sorted(set(os.listdir(sessions)) - before) if not name.startswith('session_search.sqlite')]
+    except OSError as exc:
+        return f"Grok may have left project files in {sessions}: {'; '.join([*left, str(exc)])}"
+    for name in new:
+        if ours(sessions / name):
+            _removed(sessions / name, name, left)
+        else:
+            left.append(name)
+    if left:
+        warnings.append(f"Grok left something in {sessions}, which may hold project files: {', '.join(left)}")
+    elif expected and not new:
+        warnings.append(f'Grok left no conversation in {sessions}, so it may have stored project files somewhere else')
+    try:
+        named = _naming(home, copy, since)
+    except OSError as exc:
+        named = [str(exc)]
+    if named:
+        warnings.append(f"these files in {home} hold the path of the copy, and may hold more of the project: {joined(named)}")
+    return '. '.join(warnings)
+
+
+def call(copy: Path, prompt: str, schema: dict, model: str) -> dict:
+    """Ask Grok once, inside `ready`. Returns what `parse` does and a `warning` about what was left behind, or ''."""
+    home = grok_home()
+    argv = grok_argv(home, copy, prompt, schema, model)
+    # A second earlier, because some file systems keep only whole seconds.
+    before, since, code = set(os.listdir(home / 'sessions')), time.time() - 1, None
+    try:
+        code, stdout, stderr = tt_agents.run(argv, None, copy, grok_env(home), tt_agents.CALL_TIMEOUT)
+    finally:
+        warning = _remove_traces(home, copy, before, since, expected=code in (0, tt_agents.TIMED_OUT))
+        if warning:
+            # At once, because an interrupted command shows no results.
+            print(f'WARNING: {shown(warning)}', file=sys.stderr)
+    try:
+        return {**parse(code, stdout, stderr, schema, model), 'warning': warning}
+    except TeamTaskError as exc:
+        raise NoAnswer(str(exc), warning) from exc
