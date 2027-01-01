@@ -385,6 +385,12 @@ def prepare(root, no_run, timeout):
         report.remind("nobody else looked for operations that the list forgot, and this script cannot tell")
     elif "找漏項的結果" in values and evidence_problem(root, values["找漏項的結果"]):
         report.remind(f"找漏項的結果 is not a readable file: {values['找漏項的結果']}")
+    # Not in FIELDS, which blocks: a brief from before this section existed has to stay usable.
+    outside = dict(fields(parts.get("外部檢查", ""))).get("外部檢查的結果") or NONE
+    if outside == NONE:
+        report.remind("no other AI looked for wrong products that the completion check accepts")
+    elif problem := evidence_problem(root, outside):
+        report.remind(f"外部檢查的結果: {problem}")
 
     if report.failed:
         print(f"NOT READY: {report.failed} to fix. What the commands printed is in .goal/tmp/output-*.txt")
