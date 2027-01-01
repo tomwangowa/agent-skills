@@ -82,7 +82,7 @@
     {
       "name": "technical-decisions",
       "display_name": "Towa: Technical Decisions",
-      "version": "0.2.7",
+      "version": "0.2.8",
       "skills": [
         "brainstorming",
         "assumption-extractor",

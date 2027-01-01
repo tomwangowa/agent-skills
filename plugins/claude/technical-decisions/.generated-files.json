@@ -2,15 +2,15 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "45e1ba12bea6727c3beb71a95a66d342dad2c6f233c824fbe2d25e234f9d69ad"
+      "sha256": "f4aa1b0983bcdc439367c66544468652a1102f13c83d191f7734a1c9a56be4bd"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "acd23f0c2239a35c3145de9043e8fcc6886698131b48087b63e62cadd3a5529b"
+      "sha256": "12c5eb81a6227b196b2a697972e94718de804d8afa524e1eca11a1ad2e91ae29"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "c92542f7e942e812d02dde9646808cfe2a2c56398e6937f623b5d05bed6ee598"
+      "sha256": "1457448df7b72b691be2ae34e8d9c95e69c05077066314e3e2526072a3507789"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -46,7 +46,7 @@
     },
     "skills/brainstorming/SKILL.md": {
       "mode": 420,
-      "sha256": "3b545d516acfa34dc4e64bf6514e179f4bdaab2308170e5bbb4bc7592eef3c03"
+      "sha256": "20711d57e70b0ad2da40c44ca70c13f457ea640ca12c6fd47d1a845859638717"
     },
     "skills/brainstorming/scripts/frame-template.html": {
       "mode": 420,

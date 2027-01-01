@@ -22,7 +22,7 @@ APPROVED = {
 }
 APPROVED_VERSIONS = {
     'quality-gates': '0.4.0',
-    'technical-decisions': '0.2.7',
+    'technical-decisions': '0.2.8',
     'repo-workflow': '0.3.3',
     'content-tools': '0.2.2',
     'work-journal': '0.3.2',

@@ -82,7 +82,7 @@ not turn it into a transcript.
 7. **Write design doc** — save to `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md`; commit separately only with explicit approval
 8. **Spec self-review** — inline check for placeholders, contradictions, ambiguity, scope
 9. **User reviews written spec** — ask user to review before proceeding
-10. **Transition to implementation** — invoke writing-plans skill
+10. **Transition to implementation** — invoke writing-plans skill, or hand over to `goal-preflight` when the user picks it (Phase 6)
 
 ## Process Flow
 
@@ -101,7 +101,9 @@ digraph brainstorming {
     "Write design doc" [shape=box];
     "Spec self-review\n(fix inline)" [shape=box];
     "User reviews spec?" [shape=diamond];
+    "Next step?" [shape=diamond];
     "Invoke writing-plans skill" [shape=doublecircle];
+    "Give the /goal-preflight line and stop" [shape=doublecircle];
 
     "Explore project context" -> "Scope escalation check";
     "Scope escalation check" -> "User invokes role-orchestrator" [label="medium/large, user agrees"];
@@ -119,13 +121,16 @@ digraph brainstorming {
     "Write design doc" -> "Spec self-review\n(fix inline)";
     "Spec self-review\n(fix inline)" -> "User reviews spec?";
     "User reviews spec?" -> "Write design doc" [label="changes requested"];
-    "User reviews spec?" -> "Invoke writing-plans skill" [label="approved"];
+    "User reviews spec?" -> "Next step?" [label="approved"];
+    "Next step?" -> "Invoke writing-plans skill" [label="default"];
+    "Next step?" -> "Give the /goal-preflight line and stop" [label="user picks an unattended run"];
 }
 ```
 
-**The terminal state is invoking writing-plans.** After brainstorming, invoke
-only `writing-plans`; do NOT invoke frontend-design, mcp-builder, or another
-implementation skill.
+**The terminal state is invoking writing-plans**, or giving the user the
+`/goal-preflight` line when they pick an unattended run. After brainstorming,
+invoke only `writing-plans`; do NOT invoke frontend-design, mcp-builder, or
+another implementation skill.
 
 ## Workflow
 
@@ -377,8 +382,8 @@ After user approval:
 2. **Self-review** the written document before asking for review.
 3. **Show the path and change** and ask the user to review the document.
    Writing the document and committing it are separate actions.
-4. **After the user approves the written spec**, invoke the next planning
-   step. Do not stage or commit as part of this workflow.
+4. **After the user approves the written spec**, take the next step under
+   **Transition** below. Do not stage or commit as part of this workflow.
 
 Commit only after a separate, explicit user approval. If approved, use:
 `docs(specs): add <topic> design`.
@@ -389,6 +394,10 @@ After writing the spec, look at it with fresh eyes:
 2. **Internal consistency:** Do any sections contradict each other?
 3. **Scope check:** Focused enough for a single plan, or needs decomposition?
 4. **Ambiguity check:** Could any requirement be interpreted two ways? Pick one.
+5. **Completeness check:** Does it hold every closed decision, what is out of
+   scope, and each `NOT VERIFIED` assumption? The next step may see only this
+   file. Put anything still open to the user in the review message, with a
+   recommendation.
 
 Fix issues inline. No need to re-review — just fix and move on.
 
@@ -396,13 +405,43 @@ Fix issues inline. No need to re-review — just fix and move on.
 After self-review, ask the user to review:
 
 > "Spec written at `<path>` and not committed yet. Please review it and
-> report any changes before we start writing the
-> implementation plan."
+> report any changes before we take the next step."
 
 Wait for response. If they request changes, make them and re-run
 self-review. Only proceed once user approves.
 
+**Offer an unattended run** in that same review message when all of these hold:
+- you run in Claude Code;
+- `~/.claude/skills/goal-preflight/SKILL.md` or the project's
+  `.claude/skills/goal-preflight/SKILL.md` exists. Test these exact paths, for
+  example with `test -f`: the skill is user-only, so it may be missing from
+  your skill list, and a search may not follow a symlinked folder;
+- the work is more than a trivial task;
+- the user has not already said what comes next.
+
+> "Once you approve it, what comes next?
+> A) An implementation plan (the default, also when you only approve)
+> B) An unattended run: `goal-preflight` prepares a brief and a completion
+>    check, then you start it with `/goal`"
+
+Say which one you recommend and why. Approval without a choice means A. A
+choice without a word about the document is not approval: ask for it.
+
+When the user approves and answers an open question in the same reply, write the
+answer into the spec before the next step and say what you wrote. That needs no
+second approval; any other change does.
+
 **Transition:**
+- User picked the unattended run, now or earlier → do not invoke
+  `writing-plans`. Give this line with the spec's absolute path and stop:
+
+  ```
+  /goal-preflight <absolute path of the spec>
+  ```
+
+  `goal-preflight` is user-only: you cannot invoke it, and a reply such as
+  "yes" does not invoke it. If you do not run in Claude Code, or it is not
+  installed, say so and offer `writing-plans` instead.
 - For multi-step tasks → invoke `superpowers:writing-plans`
 - For trivial tasks (user approved a 3-sentence design) → proceed
   directly with user's permission
@@ -415,7 +454,8 @@ Keep the spec shorter than the implementation it describes; split the work if
 that cannot be true.
 
 **The default next step is `superpowers:writing-plans`.** Only skip it when the
-design is so small that a plan would be longer than the implementation.
+user picked the unattended run, or the design is so small that a plan would be
+longer than the implementation.
 
 ## Anti-patterns
 
@@ -513,7 +553,7 @@ neutrality wastes rounds. State the pick; let the user override it.
 ### Context Too Large for Single Session
 - If the codebase area is too large to fully explore in Phase 1, focus
   on the entry points and interfaces most relevant to the user's idea
-- Document known unknowns in the design doc's "Out of scope" section
+- Document known unknowns in the design doc as `NOT VERIFIED` assumptions
 
 ### User Provides Contradictory Requirements
 - Surface the contradiction explicitly: "X was mentioned, but Y also
@@ -584,6 +624,8 @@ If the user agreed to the companion, read the detailed guide before proceeding:
 - **role-orchestrator** — for medium/large projects, escalate to the
   PM → RD pipeline instead of brainstorming (see Phase 1.5)
 - **superpowers:writing-plans** — the default downstream skill (design → plan)
+- **goal-preflight** — user-only, Claude Code only, installed separately:
+  prepares an unattended `/goal` run from the approved spec (see Phase 6)
 - **tech-feasibility** — REQUIRED in Phase 4 for technical decisions
 - **critical-research** — REQUIRED in Phase 4 for factual claims
 - **assumption-extractor** — invoke after tech-feasibility to surface
