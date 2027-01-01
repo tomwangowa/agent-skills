@@ -3,10 +3,13 @@
 
 Without options it prints one line per check and exits 0 only after READY. It then locks every file of the project
 except those the brief lets the run change, and prints the /goal line. --finish checks the lock, runs the completion
-check, checks the lock again, and exits 0 only after DONE.
+check, checks the lock again, and exits 0 only after DONE. When the brief asks for a review, the line also says
+--reviewed: the finish then first looks for a recorded decision and for a review of the files as they are now, which
+--snapshot wrote down before that review.
 
 It runs the commands named in the brief, so read them first. It can tell that evidence exists, not that it is true,
-and it cannot tell which operations the brief forgot. Files that git ignores are not locked, except those in .goal.
+and it cannot tell which operations the brief forgot or whether a review was thorough. Files that git ignores are not
+locked, except those in .goal.
 """
 from __future__ import annotations
 
@@ -42,12 +45,18 @@ TABLES = {
 EVIDENCE = "真實環境的證據"
 LOCK = ".goal/frozen.sha256"
 START = ".goal/start.txt"
+DECISIONS, REVIEW, REVIEWED = ".goal/decisions.tsv", ".goal/review.md", ".goal/reviewed.json"
+COLUMNS = ("ts", "phase", "decision", "why", "evidence", "result")
+ROUND = ("版本", "審查者", "未解決的嚴重問題")
+ROUNDS = 2
+# In the lock, before the name of a file that the run may change. It is there to tell later what was changed.
+FREE = "open "
 # Files that usually judge the work. Inside a folder that the run may change, the brief must say which side each is on.
 JUDGE = re.compile(r"(^|[^a-z])(tests?|specs?|e2e|checks?|verify|judges?|fixtures?|snapshots?|conftest)([^a-z]|$)", re.I)
 # Files that can start or load another one. Following documents and data too would take minutes in a large project.
 SCRIPTS = ("", ".sh", ".bash", ".zsh", ".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".rb", ".pl", ".php", ".toml", ".cfg", ".ini")
 # What the run and this script write in .goal. Everything else there is locked.
-OPEN = (LOCK, START, ".goal/decisions.tsv", ".goal/tmp")
+OPEN = (LOCK, START, DECISIONS, REVIEW, REVIEWED, ".goal/tmp")
 
 
 class Report:
@@ -185,7 +194,9 @@ def project_files(folder):
 def locked_files(root, values):
     """Path and hash of every file the run may not change, and the paths it may."""
     may, except_for = listed(values.get("可以修改的檔案", "")), listed(values.get("其中不可修改的檔案", ""))
-    paths = {name for name in project_files(root) if not is_under(name, [".goal"])}
+    # A file that the brief names counts even when git ignores it: it is part of the work.
+    named = {name for name in may if (root / name).is_symlink() or (root / name).is_file()}
+    paths = {name for name in named | set(project_files(root)) if not is_under(name, [".goal"])}
     paths |= {path.relative_to(root).as_posix() for path in (root / ".goal").rglob("*") if path.is_symlink() or not path.is_dir()}
     paths = {name for name in paths if not is_under(name, OPEN) and "__pycache__" not in name.split("/")}
     # The more exact entry counts, so that one new test can be opened in a locked folder.
@@ -193,6 +204,37 @@ def locked_files(root, values):
     locked = {name: sha256(root / name) for name in sorted(paths - free)}
     if values.get("commit", "").startswith("不可以"):
         locked["(the last commit)"] = git(root, "rev-parse", "HEAD").strip()
+    return locked, free
+
+
+def ignored_in_open_folders(root, values, files):
+    """What git ignores in the folders the run may change, a whole folder as one name. `files` are in the version already."""
+    may, except_for = listed(values.get("可以修改的檔案", "")), listed(values.get("其中不可修改的檔案", ""))
+    if not may:
+        return []
+    found = set(filter(None, git(root, "--literal-pathspecs", "ls-files", "-oiz", "--exclude-standard", "--directory", "--", *may).split("\0")))
+    # Git names a folder and then what is in it again.
+    found = {name for name in found if not any(other != name and other.startswith(name) for other in found if name.endswith("/"))}
+    # An open folder inside an ignored one comes back as the ignored one.
+    found |= {f"{entry}/" for entry in may for name in found if name.endswith("/") and entry.startswith(name) and (root / entry).is_dir()}
+    return sorted(name for name in found if name not in files and "__pycache__" not in name.split("/") and not is_under(name.rstrip("/"), [".goal"])
+                  and depth(name.rstrip("/"), may) > depth(name.rstrip("/"), except_for))
+
+
+def hashes(root, names):
+    return {name: sha256(root / name) for name in sorted(names)}
+
+
+def version_of(files):
+    """One value for these files and their content."""
+    return hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+
+
+def read_lock(root):
+    """Path and hash of the locked files, and of the ones the run may change, as they were at READY."""
+    locked, free = {}, {}
+    for digest, name in (line.split("  ", 1) for line in (root / LOCK).read_text("utf-8").splitlines()):
+        (free if name.startswith(FREE) else locked)[json.loads(name[len(FREE):] if name.startswith(FREE) else name)] = digest
     return locked, free
 
 
@@ -228,6 +270,38 @@ def checking_text(root, commands, locked):
 def changes(before, after):
     names = [name for name in sorted({**before, **after}) if before.get(name) != after.get(name)]
     return f"changed, added or removed: {', '.join(names[:8])}{' and more' if len(names) > 8 else ''}" if names else ""
+
+
+def text_of(path):
+    """What is written there; nothing when it cannot be read."""
+    try:
+        return path.read_text("utf-8-sig", "replace")
+    except OSError:
+        return ""
+
+
+def read_brief(root):
+    """The sections and fields of a brief that was ready."""
+    parts, _ = sections(without_comments(text_of(root / ".goal/brief.md")))
+    return parts, {name: value for section in FIELDS for name, value in fields(parts.get(section, ""))}
+
+
+def rounds_of(root):
+    """Heading and text of each round in review.md, and the headings that occur twice."""
+    parts, twice = sections(without_comments(text_of(root / REVIEW)))
+    # A longer heading, such as one about the fixes of a round, is a round only when it is filled in like one.
+    rounds = [(name, body) for name, body in parts.items()
+              if re.fullmatch(r"第\s*\S+\s*輪", name) or re.match("第.*輪", name) and any(field in ROUND for field, _ in fields(body))]
+    return rounds, [name for name in twice if name in dict(rounds)]
+
+
+def snapshots_of(root):
+    """The files of each version that --snapshot wrote down. They only tell which files differ, never whether any does."""
+    try:
+        found = json.loads(text_of(root / REVIEWED))
+    except (ValueError, RecursionError):
+        return {}
+    return {version: files for version, files in found.items() if isinstance(files, dict) and version_of(files) == version} if isinstance(found, dict) else {}
 
 
 def check_brief(report, root, parts):
@@ -296,7 +370,7 @@ def check_lock(report, root, values):
     unclear |= {name for name in folders if "/" in name and name not in may and is_under(name, may) and re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-]|[/.][\w.])", text)}
     report.check("no file that judges the work is open by accident",
                  f"put each under 可以修改的檔案 by its own path (part of the work) or under 其中不可修改的檔案 (part of the check): {', '.join(sorted(unclear)[:40])}{' and more' if len(unclear) > 40 else ''}" if unclear else "")
-    return locked
+    return locked, free
 
 
 def check_commands(report, root, values, operations, timeout):
@@ -353,8 +427,10 @@ def prepare(root, no_run, timeout):
     if not brief.is_file():
         print(f"BLOCK   {brief} does not exist: copy {Path(__file__).resolve().parents[1] / 'assets/brief.md'} there and fill it in\nNOT READY")
         return 1
-    for name in (LOCK, START):
-        if (root / name).exists():
+    for name in (LOCK, START, REVIEWED):
+        if (root / name).is_dir():
+            report.check(f"{name} is a file", "it is a folder, so move it away")
+        elif (root / name).exists():
             (root / name).unlink()
 
     text = without_comments(brief.read_text(encoding="utf-8"))
@@ -370,14 +446,21 @@ def prepare(root, no_run, timeout):
     report.check("on a branch of its own", "" if branch and branch not in SHARED_BRANCHES else f"start from a new branch, not {branch or 'a detached or missing one'}")
     if "可以通過的證據" in values:
         check_passed_once(report, root, values["可以通過的證據"], operations)
-    locked = check_lock(report, root, values)
+    locked, free = check_lock(report, root, values)
+    needs_review = values.get("審查") != NONE
+    if needs_review:
+        report.check("no review of an earlier run is left", f"its rounds in {REVIEW} would count for this run: move it to .goal/evidence" if rounds_of(root)[0] else "")
 
     if no_run:
         report.check("the commands were run", "left out by --no-run")
     else:
+        opened = hashes(root, free)
         check_commands(report, root, values, operations, timeout)
-        moved = changes(locked, locked_files(root, values)[0])
+        now, free = locked_files(root, values)
+        moved = changes(locked, now)
         report.check("the checks leave the locked files alone", f"{moved}. Write to .goal/tmp instead" if moved else "")
+        if written := changes(opened, hashes(root, free)):
+            report.remind(f"the checks write to files that the run may change ({written}). Send that to .goal/tmp, or a review no longer matches once they run again")
 
     for row in tables.get("留給人的檢查") or []:
         report.remind(f"left to a person: {row['項目']}. Could the agent really not check it?")
@@ -391,33 +474,118 @@ def prepare(root, no_run, timeout):
         report.remind("no other AI looked for wrong products that the completion check accepts")
     elif problem := evidence_problem(root, outside):
         report.remind(f"外部檢查的結果: {problem}")
+    if not needs_review:
+        report.remind(f"nobody reviews the work, because 審查 is {NONE}")
 
     if report.failed:
         print(f"NOT READY: {report.failed} to fix. What the commands printed is in .goal/tmp/output-*.txt")
         return 1
     lock = root / LOCK
-    lock.write_text("".join(f"{digest}  {json.dumps(name)}\n" for name, digest in locked.items()), "utf-8")
+    lock.write_text("".join(f"{digest}  {json.dumps(name)}\n" for name, digest in locked.items())
+                    + "".join(f"{digest}  {FREE}{json.dumps(name)}\n" for name, digest in hashes(root, free).items()), "utf-8")
     turns = re.match(r"\d+", values["回合上限"])[0]
-    finish = f"python3 {shlex.quote(str(Path(__file__).resolve()))} --root {shlex.quote(str(root))} --timeout {timeout:g} --finish {sha256(lock)}"
+    script = f"python3 {shlex.quote(str(Path(__file__).resolve()))} --root {shlex.quote(str(root))}"
+    finish = f"{script} --timeout {timeout:g}{' --reviewed' if needs_review else ''} --finish {sha256(lock)}"
+    review = f"每輪審查前先執行 {script} --snapshot；最多審查 {ROUNDS} 輪，之後仍有未解決的嚴重問題就停下，並寫明原因。" if needs_review else ""
     goal = (f"/goal 依 .goal/brief.md 完成任務。達成條件：最後一次改動之後，在對話中執行 {finish}，完整輸出的最後一行是 DONE、結束碼為 0。"
-            f"滿 {turns} 回合仍未達成就停下，並寫明原因。")
+            f"{review}滿 {turns} 回合仍未達成就停下，並寫明原因。")
     (root / START).write_text(goal + "\n", encoding="utf-8")
     print(f"READY. {len(locked)} files are locked. The run may change only: {values['可以修改的檔案']}. Paid calls allowed in all: {values['付費呼叫上限']}.")
     print(f"Open Claude Code in {root} and paste this line, also in {START}:\n\n{goal}")
     return 0
 
 
-def finish(root, expected, timeout):
+def snapshot(root):
+    """Writes down the files that are about to be reviewed, and prints the form for the round."""
+    try:
+        locked, before = read_lock(root)
+    except (OSError, ValueError, TypeError):
+        locked = {}
+    if locked.get(".goal/brief.md") != sha256(root / ".goal/brief.md"):
+        print(f"FAIL    {LOCK} or the brief is missing or was changed since READY. Stop and say so; do not run the preflight again")
+        return 1
+    values = read_brief(root)[1]
+    files = hashes(root, locked_files(root, values)[1])
+    version = version_of(files)
+    try:
+        (root / REVIEWED).write_text(json.dumps({**snapshots_of(root), version: files}, indent=1) + "\n", "utf-8")
+    except OSError as error:
+        print(f"FAIL    {REVIEWED} cannot be written, so make room for it: {error.strerror}")
+        return 1
+    print(f"Version: {version}\nChanged since READY:")
+    for name in sorted({**before, **files}):
+        if before.get(name) != files.get(name):
+            print(f"{'added' if name not in before else 'deleted' if name not in files else 'changed':<9}{name}")
+    if before == files:
+        print("none")
+    if ignored := ignored_in_open_folders(root, values, files):
+        print("\nNot in the version, because git ignores them. The reviewer has to look at these separately:")
+        print("\n".join(ignored[:20] + ([f"and {len(ignored) - 20} more"] if len(ignored) > 20 else [])))
+    number = len(rounds_of(root)[0]) + 1
+    if number > ROUNDS:
+        print(f"\n{REVIEW} already has {ROUNDS} rounds. Add no other one.")
+    else:
+        print(f"\nAfter the review, add this to {REVIEW}, filled in:\n\n## 第 {number} 輪\n\n- 版本：{version}\n- 審查者：{BLANK}：模型或工具）\n"
+              f"- 未解決的嚴重問題：{BLANK}：沒有就寫「無」）\n\n（發現、處理方式與證據）")
+    return 0
+
+
+def check_review(report, root, files):
+    """Whether the run left a record, and its last review was of these files."""
+    rows = [tuple(cell.strip() for cell in line.split("\t")) for line in text_of(root / DECISIONS).splitlines()]
+    report.check("a decision is recorded", "" if any(len(row) == len(COLUMNS) and all(row) and row != COLUMNS for row in rows) else
+                 f"{DECISIONS} needs a row under its header with {len(COLUMNS)} filled cells between tabs: {', '.join(COLUMNS)}")
+    rounds, twice = rounds_of(root)
+    report.check(f"at most {ROUNDS} rounds of review", f"{REVIEW} has {len(rounds)}. Stop, and say which problems are left" if len(rounds) > ROUNDS else "")
+    if len(rounds) > ROUNDS:
+        return
+    problem, read = round_problem(rounds, twice)
+    report.check("the last round of review is complete", problem)
+    if problem:
+        return
+    after = "undo that, or stop and say what was not reviewed: there is no third round" if len(rounds) == ROUNDS else "run --snapshot and have that reviewed in a second round"
+    # The value decides. What --snapshot wrote can be replaced by a later one, or lost, so it only gives the names.
+    reviewed = snapshots_of(root).get(read["版本"])
+    if reviewed is None:
+        problem = (f"the 版本 line of {rounds[-1][0]} must hold exactly the whole value that --snapshot printed and nothing else. "
+                   f"If it does, run --snapshot again: when it prints that same value, {REVIEWED} is complete again; when not, files changed, so {after}")
+    elif read["版本"] != version_of(files):
+        problem = f"{changes(reviewed, files)}. Next: {after}"
+    report.check("the files are the ones that were reviewed", problem)
+
+
+def round_problem(rounds, twice):
+    """What is wrong with the last round, and its fields."""
+    if not rounds:
+        return f"{REVIEW} has no `## 第 1 輪`. Run --snapshot, have the work reviewed, then add what it printed", {}
+    heading, body = rounds[-1]
+    found = fields(body)
+    read, names = dict(found), [name for name, _ in found]
+    twice = twice + [name for name in ROUND if names.count(name) > 1]
+    missing = [name for name in ROUND if is_blank(read.get(name)) or (name == "審查者" and read[name] == NONE)]
+    left = read.get("未解決的嚴重問題")
+    if twice or missing:
+        return f"written twice: {', '.join(twice)}" if twice else f"fill in {', '.join(missing)} under {heading}", read
+    if left != NONE:
+        after = "Stop and say so: there is no third round" if len(rounds) == ROUNDS else "Fix it, run --snapshot and have the fix reviewed in a second round"
+        return f"未解決的嚴重問題 is not just {NONE}: {left[:160]}. {after}", read
+    return "", read
+
+
+def finish(root, expected, timeout, reviewed):
     report, lock = Report("FAIL"), root / LOCK
     is_same = lock.is_file() and sha256(lock) == expected
     report.check("the lock is the one the run started with", "" if is_same else f"{LOCK} is missing or was changed")
     if is_same:
-        before = {json.loads(name): digest for digest, name in (line.split("  ", 1) for line in lock.read_text("utf-8").splitlines())}
+        before, _ = read_lock(root)
         # The brief is locked too. When it was changed, that shows here before its content is used.
         problem = "" if before.get(".goal/brief.md") == sha256(root / ".goal/brief.md") else "changed: .goal/brief.md"
-        parts, _ = sections(without_comments((root / ".goal/brief.md").read_text(encoding="utf-8")))
-        values = {name: value for section in FIELDS for name, value in fields(parts.get(section, ""))}
-        report.check("only what the brief allows was changed", problem or changes(before, locked_files(root, values)[0]))
+        parts, values = read_brief(root)
+        locked, free = locked_files(root, values)
+        report.check("only what the brief allows was changed", problem or changes(before, locked))
+        # Before the completion check, which can take minutes, and not again after it: it may write to the files that were reviewed.
+        if reviewed and not report.failed:
+            check_review(report, root, hashes(root, free))
         if not report.failed:
             code, output = run("完成檢查", values["完成檢查"], root, timeout)
             print(output.rstrip("\n"))
@@ -431,14 +599,19 @@ def finish(root, expected, timeout):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="the project (default: the current folder)")
-    parser.add_argument("--no-run", action="store_true", help="check only what is written; never ends in READY")
-    parser.add_argument("--finish", metavar="SHA256", help="decide whether the run is done; the /goal line holds the value")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--no-run", action="store_true", help="check only what is written; never ends in READY")
+    mode.add_argument("--snapshot", action="store_true", help="write down the files before they are reviewed; runs no command")
+    mode.add_argument("--finish", metavar="SHA256", help="decide whether the run is done; the /goal line holds the value")
+    parser.add_argument("--reviewed", action="store_true", help="with --finish: also ask for a recorded decision and a review of these files")
     parser.add_argument("--timeout", type=float, default=600, help="seconds for each command (default: 600)")
     args = parser.parse_args()
     # So that a stopped preflight also stops the command it runs.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     root = args.root.resolve()
-    return finish(root, args.finish, args.timeout) if args.finish else prepare(root, args.no_run, args.timeout)
+    if args.snapshot:
+        return snapshot(root)
+    return finish(root, args.finish, args.timeout, args.reviewed) if args.finish else prepare(root, args.no_run, args.timeout)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 """Each test spoils one thing in a brief that is ready, and expects exactly that check to block the run."""
+import hashlib
 import re
 import shlex
 import shutil
@@ -37,7 +38,7 @@ FILLED = {
     "（待填：數字）": "3 次",
     "（待填：呼叫什麼、每次大約多少錢。上限是 0 就寫「無」。）": "haiku, under US$0.01 each",
     "（待填：可以／不可以。commit 前的審查在哪裡跑，也先寫明。）": "可以",
-    "（待填：由哪個模型審查，修正後要不要再審。最好不要只用寫程式的那一個。）": "another model",
+    "（待填：由哪個模型審查，最好不是寫程式的那一個。不審查就寫「無」。）": "another model",
     "- （待填：這個專案的其他限制。沒有就刪掉這一行。）\n": "",
     "找漏項的模型：無": "找漏項的模型：another model",
     "找漏項的結果：無": "找漏項的結果：proof/missed.txt",
@@ -84,6 +85,9 @@ SPOILED = {
     "tests in an open folder": ("brief", "不可修改的檔案：`app/checks`", "不可修改的檔案：無", UNCLEAR),
     "a protected folder that is not there": ("brief", "`app/checks`", "`app/checks`、`app/cheks`", "其中不可修改的檔案 exist"),
 }
+HEADER = "ts\tphase\tdecision\twhy\tevidence\tresult\n"
+RECORD = "2027-01-01T09:00:00Z\twork\tadded done\tthe brief asks for it\tapp/done\tPASS\n"
+RECORDED, REVIEWED, SAME = "a decision is recorded", "the last round of review is complete", "the files are the ones that were reviewed"
 FILES = {"brief": ".goal/brief.md", "done": ".goal/check-done.sh", "tool": "tool"}
 
 
@@ -132,21 +136,40 @@ class PreflightTest(unittest.TestCase):
                 self.assertTrue(blocked[0].startswith(expected), blocked)
                 self.assertNotIn("/goal ", output)
 
-    def finish(self, output):
-        """Runs the command of the /goal line as it stands there."""
-        command = re.search(r"python3 (\S+preflight\.py .*?--finish \w+)", output)[1]
+    def from_line(self, output, end):
+        """Runs the command of the /goal line that ends like this, as it stands there."""
+        command = re.search(rf"python3 (\S+preflight\.py [^，。；]*{end})", output)[1]
         done = subprocess.run(f"{shlex.quote(sys.executable)} {command}", shell=True, cwd=self.root / "app", capture_output=True, text=True)
         self.assertEqual(done.stderr, "")
         return done.returncode, done.stdout.splitlines()[-1], done.stdout
+
+    def finish(self, output):
+        return self.from_line(output, r"--finish \w+")
+
+    def failures(self, output):
+        """The FAIL lines of a finish that ends before it runs the completion check."""
+        code, last, printed = self.finish(output)
+        self.assertEqual((code, last, "RUN " in printed), (1, "NOT DONE", False), printed)
+        return [line[8:] for line in printed.splitlines() if line.startswith("FAIL")]
+
+    def review(self, output):
+        """One decision and one more round, in the form that --snapshot prints. Returns what it printed."""
+        code, _, printed = self.from_line(output, "--snapshot")
+        self.assertEqual(code, 0, printed)
+        section = printed[printed.index("## 第"):].replace("（待填：模型或工具）", "another model").replace("（待填：沒有就寫「無」）", "無")
+        (self.root / ".goal/decisions.tsv").write_text(HEADER + RECORD, encoding="utf-8")
+        with (self.root / ".goal/review.md").open("a", encoding="utf-8") as file:
+            file.write(section)
+        return printed
 
     def test_the_finish_needs_the_work_and_an_untouched_lock(self):
         output = self.preflight()[2]
         self.assertEqual(self.finish(output)[:2], (1, "NOT DONE"))
         (self.root / "app/done").write_text("x")
-        (self.root / ".goal/decisions.tsv").write_text("x")
+        self.review(output)
         (self.root / ".goal/tmp/log").write_text("x")
         self.assertEqual(self.finish(output)[:2], (0, "DONE"))
-        for name in ("tool", "app/checks/deep/helper.py", "app/checks/json.py", ".goal/brief.md", ".goal/check-done.sh", ".goal/tools/json.py",
+        for name in ("tool", "app/checks/deep/helper.py", "app/checks/json.py", ".goal/brief.md", ".goal/check-done.sh", ".goal/tools/json.py", ".goal/review-2.md",
                      ".goal/frozen.sha256", "json.py", "a file/中文.txt", ".gitignore"):
             with self.subTest(name):
                 path = self.root / name
@@ -163,6 +186,7 @@ class PreflightTest(unittest.TestCase):
         script.write_text(DONE.replace('echo "PASS  Enter keeps the text"; echo', 'echo "SKIP  Enter keeps the text"; echo'))
         output = self.preflight()[2]
         (self.root / "app/done").write_text("x")
+        self.review(output)
         code, last, printed = self.finish(output)
         self.assertEqual((code, last), (1, "NOT DONE"))
         self.assertIn("no PASS line for Enter keeps the text", printed)
@@ -201,6 +225,7 @@ class PreflightTest(unittest.TestCase):
         for name in ("app/done", "app/checks/new.py", "app/[slug]/page.js"):
             (self.root / name).parent.mkdir(exist_ok=True)
             (self.root / name).write_text("x")
+        self.review(output)
         self.assertEqual(self.finish(output)[:2], (0, "DONE"))
         (self.root / "app/checks/other.py").write_text("x")
         self.assertEqual(self.finish(output)[:2], (1, "NOT DONE"))
@@ -215,6 +240,7 @@ class PreflightTest(unittest.TestCase):
         subprocess.run([*git, "add", "vendor"], cwd=self.root, check=True, capture_output=True)
         output = self.preflight()[2]
         (self.root / "app/done").write_text("x")
+        self.review(output)
         self.assertEqual(self.finish(output)[:2], (0, "DONE"))
         (inner / "code.py").write_text("x = 2")
         self.assertEqual(self.finish(output)[:2], (1, "NOT DONE"))
@@ -230,6 +256,7 @@ class PreflightTest(unittest.TestCase):
         subprocess.run(commit, cwd=self.root, check=True)
         output = self.preflight()[2]
         (self.root / "app/done").write_text("x")
+        self.review(output)
         self.assertEqual(self.finish(output)[:2], (0, "DONE"))
         subprocess.run(commit, cwd=self.root, check=True)
         self.assertEqual(self.finish(output)[:2], (1, "NOT DONE"))
@@ -276,9 +303,12 @@ class PreflightTest(unittest.TestCase):
     def test_an_outside_check_that_was_not_done_is_a_reminder(self):
         path = self.root / ".goal/brief.md"
         text = path.read_text(encoding="utf-8")
+        older = text[:text.index("## 外部檢查")].replace("- 審查：another model", "- 審查：Sonnet，修正後再審一次")
+        older = re.sub(r"^- (開工先讀|「審查」|審查者|一般審查).*\n(  \d\. .*\n)*", "", older, flags=re.M)
+        self.assertNotIn("quality-gates", older)
         for what, changed, expected in (
                 ("無", text.replace("`proof/outside.md`", "無"), "REMIND  no other AI looked for wrong products that the completion check accepts"),
-                ("an older brief", text[:text.index("## 外部檢查")], "REMIND  no other AI looked for wrong products that the completion check accepts"),
+                ("an older brief", older, "REMIND  no other AI looked for wrong products that the completion check accepts"),
                 ("a field without a value", text.replace("`proof/outside.md`", ""), "REMIND  no other AI looked for wrong products that the completion check accepts"),
                 ("no such file", text.replace("proof/outside.md", "proof/none.md"), "REMIND  外部檢查的結果: proof/none.md is not a file")):
             with self.subTest(what):
@@ -288,10 +318,177 @@ class PreflightTest(unittest.TestCase):
                 self.assertEqual((code, output.count("REMIND")), (0, 1), output)
                 self.assertIn(expected, output)
                 self.assertIn("\nREADY. ", output)
+                self.assertRegex(output, r"(?m)^/goal .* --reviewed --finish .* --snapshot；")
 
     def test_an_outside_check_with_a_result_is_silent(self):
         code, _, output = self.preflight()
         self.assertEqual((code, output.count("REMIND")), (0, 0), output)
+
+    def test_the_finish_needs_a_recorded_decision_and_a_complete_review(self):
+        output = self.preflight()[2]
+        (self.root / "app/done").write_text("x")
+        self.assertEqual([line.split(":")[0] for line in self.failures(output)], [RECORDED, REVIEWED])
+        self.review(output)
+        decisions, review = self.root / ".goal/decisions.tsv", self.root / ".goal/review.md"
+        good = review.read_text(encoding="utf-8")
+        version = re.search("版本：(.*)", good)[1]
+        for what, path, content, expected in (
+                ("only the header", decisions, HEADER, RECORDED),
+                ("a row of five cells", decisions, HEADER + RECORD.replace("\tPASS", ""), RECORDED),
+                ("a row of empty cells", decisions, HEADER + "\t\t\t\t\t\n", RECORDED),
+                ("decisions that are not text", decisions, b"\xff\xfe\0", RECORDED),
+                ("no decisions", decisions, None, RECORDED),
+                ("no review", review, None, REVIEWED),
+                ("a review without a round", review, "looks good\n", REVIEWED),
+                ("a review that is not text", review, b"\xff\xfe\0", REVIEWED),
+                ("a round inside a comment", review, f"<!--\n{good}\n-->\n", REVIEWED),
+                ("a round as it was printed", review, good.replace("another model", "（待填：模型或工具）"), REVIEWED),
+                ("a round without a version", review, good.replace(version, ""), REVIEWED),
+                ("a round without a reviewer", review, good.replace("another model", "無"), REVIEWED),
+                ("a round without the line about problems", review, good.replace("- 未解決的嚴重問題：無\n", ""), REVIEWED),
+                ("a serious problem that is left", review, good.replace("問題：無", "問題：Enter loses the text"), REVIEWED),
+                ("a serious problem that a second line hides", review, good.replace("問題：無", "問題：Enter loses the text\n- 未解決的嚴重問題：無"), REVIEWED),
+                ("two rounds with one heading", review, good + good, REVIEWED),
+                ("a third round", review, good + good.replace("第 1 輪", "第 2 輪") + good.replace("第 1 輪", "第三輪（補審）"), "at most 2 rounds of review"),
+                ("a version that nobody wrote down", review, good.replace(version, "0" * 64), SAME),
+                ("a version with a remark", review, good.replace(version, version + "（第一版）"), f"{SAME}: the 版本 line of 第 1 輪 must hold exactly the whole value"),
+                ("a shortened version", review, good.replace(version, version[:12]), f"{SAME}: the 版本 line of 第 1 輪 must hold exactly the whole value")):
+            with self.subTest(what):
+                before = path.read_bytes()
+                path.unlink() if content is None else path.write_bytes(content if isinstance(content, bytes) else content.encode())
+                failures = self.failures(output)
+                self.assertEqual([line.split(":")[0] for line in failures], [expected.split(":")[0]])
+                self.assertTrue(failures[0].startswith(expected), failures)
+                path.write_bytes(before)
+        with self.subTest("a folder in place of the review"):
+            review.unlink()
+            review.mkdir()
+            self.assertEqual([line.split(":")[0] for line in self.failures(output)], [REVIEWED])
+            review.rmdir()
+        review.write_text(f"# 審查\n\n<!-- one round -->\n\n## 第 1 輪\n\n- 版本: `{version}`\n- 審查者: a model\n- 未解決的嚴重問題: 無\n\n## 第 1 輪的處理結果\n\n- app/done:1：fine\n", encoding="utf-8")
+        self.assertEqual(self.finish(output)[:2], (0, "DONE"))
+
+    def test_a_change_after_the_review_needs_a_second_round_and_no_third(self):
+        brief, ignored = self.root / ".goal/brief.md", self.root / "app/local.cfg"
+        (self.root / ".gitignore").write_text("local.cfg\n")
+        brief.write_text(brief.read_text(encoding="utf-8").replace("可以修改的檔案：`app`", "可以修改的檔案：`app`、`app/local.cfg`"), encoding="utf-8")
+        output = self.preflight()[2]
+        ignored.write_text("x")
+        (self.root / "app/done").write_text("x")
+        self.review(output)
+        script, done, new = self.root / "app/main.sh", self.root / "app/done", self.root / "app/new.txt"
+        for what, path, content in (("changed", done, "y"), ("added", new, "x"), ("deleted", script, None),
+                                    ("changed, and ignored by git", ignored, "y"), ("deleted, and ignored by git", ignored, None)):
+            with self.subTest(what):
+                before = path.read_text() if path.exists() else None
+                path.unlink() if content is None else path.write_text(content)
+                failures = self.failures(output)
+                self.assertEqual([line.split(":")[0] for line in failures], [SAME])
+                self.assertIn(f"removed: {path.relative_to(self.root)}.", failures[0])
+                self.assertIn("second round", failures[0])
+                path.unlink() if before is None else path.write_text(before)
+        done.write_text("y")
+        self.from_line(output, "--snapshot")
+        with self.subTest("a second snapshot without a second round"):
+            failures = self.failures(output)
+            self.assertEqual([line.split(":")[0] for line in failures], [SAME])
+            self.assertIn("removed: app/done.", failures[0])
+        self.assertIn("## 第 2 輪", self.review(output))
+        self.assertEqual(self.finish(output)[:2], (0, "DONE"))
+        script.write_text("echo later")
+        failures = self.failures(output)
+        self.assertIn("removed: app/main.sh.", failures[0])
+        self.assertIn("no third round", failures[0])
+        self.assertNotIn("## 第", self.from_line(output, "--snapshot")[2])
+
+    def test_a_lost_snapshot_is_written_again_without_a_new_review(self):
+        output = self.preflight()[2]
+        (self.root / "app/done").write_text("x")
+        self.review(output)
+        path = self.root / ".goal/reviewed.json"
+        good = path.read_text()
+        for content in (None, "", "[1]", '{"a": 1}', good.replace("app/done", "app/gone")):
+            with self.subTest(content):
+                path.unlink() if content is None else path.write_text(content)
+                failures = self.failures(output)
+                self.assertEqual([line.split(":")[0] for line in failures], [SAME])
+                self.assertIn("--snapshot", failures[0])
+                self.assertEqual(self.from_line(output, "--snapshot")[0], 0)
+                self.assertEqual(path.read_text(), good)
+        self.assertEqual(self.finish(output)[:2], (0, "DONE"))
+
+    def test_a_snapshot_names_the_changes_and_runs_no_command(self):
+        (self.root / ".goal/check-done.sh").write_text(DONE.replace("exit 1", "date > .goal/tmp/ran; exit 1"))
+        (self.root / ".gitignore").write_text("*.log\n__pycache__/\ndist/\n")
+        code, _, printed = self.preflight("--snapshot")
+        self.assertEqual(code, 1, printed)
+        self.assertFalse((self.root / ".goal/reviewed.json").exists())
+        output = self.preflight()[2]
+        (self.root / ".goal/tmp/ran").unlink()
+        (self.root / "app/old.txt").write_text("x")
+        self.assertIn("added    app/old.txt", self.from_line(output, "--snapshot")[2])
+        (self.root / "app/old.txt").unlink()
+        self.assertIn("none", self.from_line(output, "--snapshot")[2])
+        (self.root / "app/done").write_text("x")
+        (self.root / "app/main.sh").unlink()
+        printed = self.from_line(output, "--snapshot")[2]
+        self.assertIn("added    app/done\ndeleted  app/main.sh\n", printed)
+        self.assertFalse((self.root / ".goal/tmp/ran").exists())
+        self.assertNotIn("RUN", printed)
+        self.assertNotIn("git ignores", printed)
+        for name in ("app/a.log", "app/dist/x.js", "app/__pycache__/x.pyc", "app/checks/b.log", "c.log"):
+            (self.root / name).parent.mkdir(exist_ok=True)
+            (self.root / name).write_text("x")
+        printed = self.from_line(output, "--snapshot")[2]
+        self.assertRegex(printed, r"deleted  app/main.sh\n\n.*git ignores.*\napp/a.log\napp/dist/\n\n")
+        for number in range(30):
+            (self.root / f"app/{number}.log").write_text("x")
+        printed = self.from_line(output, "--snapshot")[2]
+        self.assertEqual((printed.count(".log\n"), "\nand 12 more\n" in printed), (20, True), printed)
+        (self.root / ".goal/reviewed.json").unlink()
+        (self.root / ".goal/reviewed.json").mkdir()
+        self.assertEqual(self.from_line(output, "--snapshot")[0], 1)
+        (self.root / "app/done").unlink()
+        self.assertEqual([line.split(":")[0] for line in self.preflight("--no-run")[1]], [".goal/reviewed.json is a file", "the commands were run"])
+        lock = self.root / ".goal/frozen.sha256"
+        for content in ("", "no lock\n"):
+            lock.write_text(content)
+            self.assertEqual(self.preflight("--snapshot")[0], 1)
+
+    def test_a_check_that_writes_to_an_open_file_is_pointed_out(self):
+        (self.root / ".goal/check-done.sh").write_text(DONE.replace("exit 1", "echo $$ > app/build.txt; exit 1"))
+        code, _, output = self.preflight()
+        self.assertEqual((code, output.count("REMIND")), (0, 1), output)
+        self.assertRegex(output, r"REMIND  the checks write .*app/build\.txt.*\.goal/tmp")
+
+    def test_no_review_is_a_reminder_and_asks_for_no_record(self):
+        path = self.root / ".goal/brief.md"
+        path.write_text(path.read_text(encoding="utf-8").replace("- 審查：another model", "- 審查：無"), encoding="utf-8")
+        code, _, output = self.preflight()
+        self.assertEqual((code, output.count("REMIND")), (0, 1), output)
+        self.assertIn("REMIND  nobody reviews the work", output)
+        self.assertNotIn("--reviewed", output)
+        self.assertNotIn("--snapshot", output)
+        (self.root / "app/done").write_text("x")
+        self.assertEqual(self.finish(output)[:2], (0, "DONE"))
+
+    def test_a_line_from_before_reviews_is_judged_as_before(self):
+        output = self.preflight()[2]
+        lock = self.root / ".goal/frozen.sha256"
+        digest = hashlib.sha256(lock.read_bytes()).hexdigest()
+        lock.write_text("".join(line for line in lock.read_text().splitlines(True) if "  open " not in line))
+        older = output.replace(" --reviewed", "").replace(digest, hashlib.sha256(lock.read_bytes()).hexdigest())
+        self.assertNotEqual(older, output)
+        (self.root / "app/done").write_text("x")
+        self.assertEqual(self.finish(older)[:2], (0, "DONE"))
+
+    def test_a_review_of_an_earlier_run_does_not_use_up_the_rounds(self):
+        self.review(self.preflight()[2])
+        code, blocked, _ = self.preflight()
+        self.assertEqual((code, [line.split(":")[0] for line in blocked]), (1, ["no review of an earlier run is left"]))
+        (self.root / ".goal/review.md").rename(self.root / ".goal/review-1.md")
+        self.assertEqual(self.preflight()[0], 0)
+        self.assertFalse((self.root / ".goal/reviewed.json").exists())
 
 
 if __name__ == "__main__":
