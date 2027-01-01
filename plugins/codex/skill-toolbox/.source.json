@@ -53,7 +53,7 @@
       "skill-sync",
       "claude-workflow-designer"
     ],
-    "version": "0.1.9"
+    "version": "0.1.10"
   },
   "resources": {
     "claude-workflow-designer/SKILL.md": "7223029f9c2cf8dc8ad3d2e2f3fbfb4f2c9033ad80484e2f3c6b9d8f38ba6c23",
@@ -73,7 +73,7 @@
     "skill-router/agents/openai.yaml": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "skill-router/scripts/superpowers_fallback_hook.py": "000b9f68699eac194a184544e38a37fcc927c95d535301d8fe0ede73fc80a0ce",
     "skill-router/skill-registry.yaml": "6bef53f7800efd04e11b66810bd9a7c35ce6861930a475957f6a7c6bf817d9d5",
-    "skill-sync/SKILL.md": "053fd904f5b18ca7b88458329243ccbd84e43fbd481995d45d32f8c13581fc52",
+    "skill-sync/SKILL.md": "c3e8605cfd6125184d2b7d89ab965d3e12bfeedf2ff5e8a2c8ecbda688973d7e",
     "skill-sync/agents/openai.yaml": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
     "skill-sync/scripts/sync.sh": "91dadec06f2b0bbedf220d559fc28e45dde2e7dd6699b5c28c5d93097313148a"
   }

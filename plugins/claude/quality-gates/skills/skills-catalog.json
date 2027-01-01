@@ -47,6 +47,17 @@
     },
     {
       "category": "design-planning",
+      "id": "goal-preflight",
+      "invocation_intent": "user",
+      "lifecycle": "experimental",
+      "surfaces": {
+        "listed_in_readme": false,
+        "routable": true,
+        "sync": false
+      }
+    },
+    {
+      "category": "design-planning",
       "id": "team-task",
       "invocation_intent": "user",
       "lifecycle": "experimental",

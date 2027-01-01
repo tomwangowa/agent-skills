@@ -12,22 +12,22 @@ from scripts.plugin_packaging.resources import collect_resources
 
 ROOT = Path(__file__).resolve().parents[1]
 APPROVED = {
-    'quality-gates': 'code-review-claude code-review-codex completion-gate codebase-audit pr-review-assistant secure-ai-development-gate review-convergence-gate team-task',
+    'quality-gates': 'code-review-claude code-review-codex completion-gate codebase-audit pr-review-assistant secure-ai-development-gate review-convergence-gate team-task goal-preflight',
     'technical-decisions': 'brainstorming assumption-extractor critical-research deep-reading micro-poc-validator narrative-auditor raise-the-bar research-cross-validator research-synthesis tech-feasibility tech-research-pipeline role-orchestrator role-pm role-rd spec-gap-finder technical-proposal-review ui-design-analyzer',
-    'repo-workflow': 'code-story-teller repo-sync handoff session-start task-bootstrap understand-file understand-function understand-repo',
+    'repo-workflow': 'code-story-teller repo-sync handoff session-start task-bootstrap understand-file understand-function understand-repo git-status-tui',
     'content-tools': 'presentation-planner interactive-presentation-generator sepia md-translate pptx-to-md newsletter-digest qa-to-notes arxiv-digest',
     'work-journal': 'activity-logger work-log-analyzer report-generator lesson',
     'session-preferences': 'session-preferences control-return',
     'skill-toolbox': 'skill-auditor skill-router skill-sync claude-workflow-designer',
 }
 APPROVED_VERSIONS = {
-    'quality-gates': '0.4.0',
-    'technical-decisions': '0.2.8',
-    'repo-workflow': '0.3.3',
+    'quality-gates': '0.5.0',
+    'technical-decisions': '0.2.9',
+    'repo-workflow': '0.4.0',
     'content-tools': '0.2.2',
     'work-journal': '0.3.2',
     'session-preferences': '0.1.9',
-    'skill-toolbox': '0.1.9',
+    'skill-toolbox': '0.1.10',
 }
 
 
@@ -40,7 +40,7 @@ class PackageTests(unittest.TestCase):
         self.assertEqual({p['name']: p['skills'] for p in self.packages},
                          {name: skills.split() for name, skills in APPROVED.items()})
         members = [s for p in self.packages for s in p['skills']]
-        self.assertEqual((len(members), len(set(members))), (51, 51))
+        self.assertEqual((len(members), len(set(members))), (53, 53))
         self.assertEqual(validate_packages(self.packages, self.catalog), [])
         self.assertEqual({p['name']: p['version'] for p in self.packages}, APPROVED_VERSIONS)
         lifecycles = {s['id']: s['lifecycle'] for s in self.catalog}
@@ -151,19 +151,29 @@ class PackageTests(unittest.TestCase):
         self.assertNotIn('code-review-codex', surface_skills(quality, 'claude'))
         self.assertNotIn('team-task', surface_skills(quality, 'codex'))
         self.assertIn('team-task', surface_skills(quality, 'claude'))
+        self.assertNotIn('goal-preflight', surface_skills(quality, 'codex'))
+        self.assertIn('goal-preflight', surface_skills(quality, 'claude'))
+        workflow = next(p for p in self.packages if p['name'] == 'repo-workflow')
+        for platform in ('claude', 'codex'):
+            self.assertIn('git-status-tui', surface_skills(workflow, platform))
         toolbox = next(p for p in self.packages if p['name'] == 'skill-toolbox')
         self.assertNotIn('claude-workflow-designer', surface_skills(toolbox, 'codex'))
         self.assertIn('claude-workflow-designer', surface_skills(toolbox, 'claude'))
         with self.assertRaises(ValueError):
             surface_skills(toolbox, 'desktop')
 
-    def test_team_task_ships_every_file_it_loads(self):
+    def test_skills_with_scripts_ship_every_file_they_load(self):
         # A file missing from the whitelist would only fail on a colleague's machine.
-        tracked = subprocess.run(['git', 'ls-files', 'team-task'], cwd=ROOT, check=True,
-                                 capture_output=True, text=True).stdout.split()
-        needed = {name for name in tracked if not name.endswith(('SKILL.md', 'openai.yaml'))}
-        self.assertTrue(needed)
-        self.assertLessEqual(needed, set(self.packages[0]['runtime_resources']))
+        for skill, package in (('team-task', 'quality-gates'), ('goal-preflight', 'quality-gates'),
+                               ('git-status-tui', 'repo-workflow')):
+            with self.subTest(skill):
+                tracked = subprocess.run(['git', 'ls-files', skill], cwd=ROOT, check=True,
+                                         capture_output=True, text=True).stdout.split()
+                needed = {name for name in tracked
+                          if not name.endswith(('SKILL.md', 'openai.yaml')) and '/test-' not in name}
+                self.assertTrue(needed)
+                shipped = next(p for p in self.packages if p['name'] == package)['runtime_resources']
+                self.assertLessEqual(needed, set(shipped))
 
     def test_real_resources_are_explicit_and_have_no_development_data(self):
         for package in self.packages:

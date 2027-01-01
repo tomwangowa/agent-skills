@@ -1,6 +1,6 @@
 # quality-gates
 
-Version 0.4.0; claude CLI.
+Version 0.5.0; claude CLI.
 
 Included skills:
 
@@ -11,6 +11,7 @@ Included skills:
 - `quality-gates:secure-ai-development-gate`
 - `quality-gates:review-convergence-gate`
 - `quality-gates:team-task`
+- `quality-gates:goal-preflight`
 
 Read [installation and setup](installation.md), [migration and recovery](migration.md),
 [Superpowers compatibility](superpowers-compatibility.md) and [team instructions](team-instructions.md).

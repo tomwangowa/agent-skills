@@ -25,6 +25,8 @@
     },
     "runtime_resources": [
       "code-story-teller/README.md",
+      "git-status-tui/agents/openai.yaml",
+      "git-status-tui/scripts/git-status.sh",
       "handoff/agents/openai.yaml",
       "session-start/scripts/handoffs.py",
       "session-start/agents/openai.yaml",
@@ -46,9 +48,10 @@
       "task-bootstrap",
       "understand-file",
       "understand-function",
-      "understand-repo"
+      "understand-repo",
+      "git-status-tui"
     ],
-    "version": "0.3.3"
+    "version": "0.4.0"
   },
   "resources": {
     "code-story-teller/README.md": "a2301984e17aec2646f9d71cd88036a20f36048fc59381a56bd64f455dab422e",
@@ -57,6 +60,9 @@
     "docs/plugins/migration.md": "490e73b51ce147e8c1f10c790f0d14ce7fb5d1eca09ca536711185d214d5ee16",
     "docs/plugins/superpowers-compatibility.md": "776d6a0ca54efdc44df3d218a2062a0bdc6fca1c946e3652438dd5f65930d8db",
     "docs/plugins/team-instructions.md": "ae64c5535cbbefc4157477330eb2fff15e9185ac30f980a7913a3a6b96abd1a0",
+    "git-status-tui/SKILL.md": "d8e17c110bbdcb888084ce683e7a238348caa2b1423d65bde88b7d871e96481e",
+    "git-status-tui/agents/openai.yaml": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
+    "git-status-tui/scripts/git-status.sh": "5ea9c4e6e6f4a66e762d946951d2ac21cfc200e8c362d83640a55264e49d3137",
     "handoff/SKILL.md": "5adaf66b0d2302889675e10631b72363bd7366a04a20d44f25ea5b54ab16ce17",
     "handoff/agents/openai.yaml": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
     "repo-sync/SKILL.md": "727b02e1fae0f7989548578c7314c3afca986f66a3da972bcb07715419582814",

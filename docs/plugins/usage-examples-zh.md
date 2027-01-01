@@ -126,10 +126,27 @@
 1. 安裝 `gitleaks`，例如 `brew install gitleaks`。沒有秘密掃描工具就不會送出任何資料。
 2. 要用 Codex 的話，登入一次專用資料夾：`mkdir -p ~/.codex-team-task && CODEX_HOME=~/.codex-team-task codex login`。
 3. 要用 omp 的話，先設定好模型供應商。
+4. 要加上 Grok 的話（`quality-gates` 0.5.0 以上），在任務目的裡說明，並登入一次專用資料夾：`mkdir -p ~/.grok-goal-preflight && GROK_HOME=~/.grok-goal-preflight grok login`。
 
-沒有安裝 Codex 或 omp 也能用，會由新的 Claude subagent 代替。
+沒有安裝 Codex 或 omp 也能用，會由新的 Claude subagent 代替。Grok 沒有人代替，少了它只是少一份意見。
 
 **預期結果：** 先看到任務單，列出會送出的資料、模型和呼叫次數，你核准後才開始。最後得到一份審查報告；它不會自動 commit。使用前先確認公司允許把該專案的程式碼送到這些服務。
+
+## 11. 準備一件不用你看管的任務
+
+**僅限 Claude Code，套件：** `quality-gates` 0.5.0 以上。
+
+輸入 `/quality-gates:goal-preflight <要做或要修的東西>`，也可以給它已核准設計文件的路徑。
+
+**預期結果：** 先問你一輪問題，再給你任務說明、一份在真的成品上試過的完成檢查，以及一行可以貼上的 `/goal` 指令。你同意之前，不會送任何資料給 Codex 或 Grok。
+
+## 12. 一次看完所有 repo 的 Git 狀態
+
+**套件：** `repo-workflow` 0.4.0 以上，需要 Git 和 Perl。
+
+在 Claude Code 輸入 `/repo-workflow:git-status-tui`，在 Codex 輸入 `$git-status-tui`。
+
+**預期結果：** 一個面板列出分支、改動和 worktree。它只讀取，不會 fetch，所以遠端狀態停在你上次 fetch 的時候。
 
 ## 套件用途速查
 

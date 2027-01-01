@@ -148,7 +148,8 @@ def validate(value, schema: dict, where: str = 'value') -> None:
         if missing or extra:
             raise ValueError(f'{where}: missing {missing}, unknown {extra}')
         for key, sub in schema['properties'].items():
-            validate(value[key], sub, f'{where}.{key}')
+            if key in value:
+                validate(value[key], sub, f'{where}.{key}')
     if kind == 'array':
         for index, item in enumerate(value):
             validate(item, schema['items'], f'{where}[{index}]')

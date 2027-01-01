@@ -1,6 +1,6 @@
 # skill-toolbox
 
-Version 0.1.9; claude CLI.
+Version 0.1.10; claude CLI.
 
 Included skills:
 

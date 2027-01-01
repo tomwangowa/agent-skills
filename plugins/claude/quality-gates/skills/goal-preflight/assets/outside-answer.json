@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["holes"],
+  "properties": {
+    "holes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "change", "user_sees", "breaks", "why_passes"],
+        "properties": {
+          "title": {"type": "string"},
+          "change": {"type": "string"},
+          "user_sees": {"type": "string"},
+          "breaks": {"type": "string"},
+          "why_passes": {"type": "string"}
+        }
+      }
+    }
+  }
+}

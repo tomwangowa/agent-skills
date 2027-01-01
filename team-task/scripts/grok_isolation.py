@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prove, without calling a real model, that Grok can read only the copy it is given.
 
-A fake model on 127.0.0.1 asks the real grok, started exactly as goal-preflight starts it, to read one path per run. The
+A fake model on 127.0.0.1 asks the real grok, started exactly as team-task and goal-preflight start it, to read one path per run. The
 paths inside the copy have to be read, all others refused. This needs no login and costs nothing.
 """
 from __future__ import annotations

@@ -14,13 +14,17 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import signal
 import sys
 import shutil
 import tempfile
 import threading
+import time
+from collections.abc import Callable
 from pathlib import Path
 
+import outside_grok
 import tt_agents
 from tt_repo import (EXIT_AGENT, EXIT_TESTS, TeamTaskError, changed_paths, fingerprint,
                      git, is_withheld, list_files, make_copy, refuse_moved, review_diff, scan,
@@ -47,6 +51,9 @@ NEXT = {
 }
 SEVERE = ('blocker', 'major')
 ROLES = {'codex': 'Codex', 'omp': 'omp'}
+# Grok is no role: the user asks for it by naming its model, nobody replaces it, and an older record does not know it.
+PROPOSERS = {**ROLES, 'grok': 'Grok'}
+ENDING = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 INSTALL = {'codex': 'npm install -g @openai/codex', 'omp': 'see https://omp.sh'}
 MAX_TEST_OUTPUT = 200_000
 
@@ -55,6 +62,11 @@ MAX_TEST_OUTPUT = 200_000
 
 def now() -> str:
     return datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+
+
+def one_line(text: str) -> str:
+    """A message from another program, for a line of our own."""
+    return outside_grok.shown(' '.join(text.split()))
 
 
 def sha(*paths: Path) -> str:
@@ -187,7 +199,7 @@ def reserve_call(record: Path, stage: str) -> int:
     """Count an external call before it starts, so that a crash still counts."""
     state = load_state(record)
     used, allowed = state['calls'].get(stage, 0), state['allowed'].get(stage, 1)
-    known = {'propose', 'propose-omp', *(call_name(kind, number) for kind in LIMITS
+    known = {'propose', 'propose-omp', 'propose-grok', *(call_name(kind, number) for kind in LIMITS
                                          for number in range(1, allowed_rounds(state, kind) + 1))}
     if stage not in known or used >= allowed:
         raise TeamTaskError(f'no call left for {stage}. Ask the user, then: '
@@ -231,6 +243,26 @@ def records_dir(root: Path) -> Path:
     """A place that all worktrees share and that outlives each of them."""
     common = common_dir(root)
     return (common.parent if common.name == '.git' else common) / RECORDS
+
+
+def worktree_home(root: Path) -> Path:
+    """Where new worktrees of this repository go: <parent of the main repository>/worktrees/<repository>."""
+    common = common_dir(root)
+    # A submodule notes its folder there, which also its worktrees can read.
+    noted = os.fsdecode(git(root, 'config', '--file', str(common / 'config'), '--default=', '--get', 'core.worktree')).rstrip('\n')
+    if common.name == '.git':
+        main = common.parent
+    elif noted and (common / noted).is_dir():
+        main = (common / noted).resolve()
+        outer = os.fsdecode(git(main, 'rev-parse', '--show-superproject-working-tree')).rstrip('\n')
+        if outer:  # next to it would be inside the outer project
+            return worktree_home(Path(outer)).parent / main.name
+    elif git(root, 'config', '--type=bool', '--default=false', '--get', 'core.bare').strip() == b'true':
+        # Either shop.git, or a folder such as shop/.bare with the worktrees beside it.
+        main = common.parent if common.name.startswith('.') else common.with_name(common.name.removesuffix('.git'))
+    else:  # the git data lies elsewhere, which says nothing about the project
+        main = root
+    return main.parent / 'worktrees' / main.name
 
 
 def current_branch(root: Path) -> str:
@@ -319,7 +351,7 @@ def gate_start(root: Path, purpose: str, allow_draft: bool) -> Path | None:
     """Refuse an unsuitable starting point; return an unapproved draft that may be replaced."""
     bootstrap = (f"/repo-workflow:task-bootstrap {purpose or '<purpose>'}\n"
                  'Without the repo-workflow plugin, run this instead and continue in the new folder:\n'
-                 f'git worktree add -b task/<name> ../{root.name}-<name>')
+                 f'git worktree add -b task/<name> {shlex.quote(str(worktree_home(root)))}/<name>')
     branch = current_branch(root)
     if not branch or branch in default_branches(root):
         raise TeamTaskError(f"not on a task branch (now: {branch or 'detached HEAD'}). "
@@ -365,7 +397,14 @@ def gate_tools() -> tuple[dict[str, str], list[str]]:
     return agents, notes
 
 
+def grok_model(brief: dict) -> str:
+    """The model that Grok is asked with, or '' when this task does not use Grok."""
+    return brief.get('grok_model', '').strip()
+
+
 def label(state: dict, role: str) -> str:
+    if role not in ROLES:
+        return PROPOSERS[role]
     return ROLES[role] if state['agents'][role] == 'cli' else f'Claude subagent（代替 {ROLES[role]}）'
 
 
@@ -382,6 +421,7 @@ def cmd_check(args) -> None:
 
 def check_brief(brief: dict, root: Path, agents: dict[str, str]) -> None:
     models = [f'{role}_model' for role in ROLES if agents[role] == 'cli' or brief[f'{role}_model']]
+    models += ['grok_model'] if grok_model(brief) else []
     for key in ('title', 'goal', 'test_command', *models):
         if not brief[key].strip():
             raise TeamTaskError(f'brief: {key} is empty')
@@ -426,6 +466,12 @@ def render_brief(brief: dict, agents: dict[str, str], limits: dict[str, int], ou
              for r in ROLES]
     calls[0] += f"（提案 1 次、辯論最多 {limits['debate']} 次、審查最多 {limits['review']} 輪）"
     external = sum(most[r] for r in ROLES if agents[r] == 'cli')
+    grok_data = ''
+    if grok_model(brief):
+        calls.append(f'- Grok：`{grok_model(brief)}`，最多 1 次（只提案，不參與辯論和審查）。不能用的時候就缺席，不由 subagent 代替')
+        external += 1
+        grok_data = ('\n- Grok：和 Codex（或代替它的 subagent）提案時相同的專案副本與任務單，`.env` 和排除的路徑同樣不送。'
+                     '對話也會送給另一個 xAI 模型取標題，這一點無法關閉')
     note = '' if 'subagent' not in agents.values() else (
         '\n沒有安裝的工具由全新的 Claude subagent 代替，不算外部呼叫。它和總管是同一家的模型，獨立性較低；'
         '它的讀取範圍只靠指示限制，沒有強制隔離。\n')
@@ -454,7 +500,7 @@ def render_brief(brief: dict, agents: dict[str, str], limits: dict[str, int], ou
 - {names['codex']}：這個 worktree 中 Git 追蹤的檔案，以及未被忽略的新檔案；`.env` 一律不送
 - 之後還會送給它：計畫、程式碼差異（包含刪掉的內容）、測試的完整輸出
 - 排除：{excluded}。這管不到測試輸出和計畫，所以測試必須使用假資料
-- {names['omp']}：{'、'.join(f'`{v}`' for v in brief['omp_files']) or '只有任務單'}
+- {names['omp']}：{'、'.join(f'`{v}`' for v in brief['omp_files']) or '只有任務單'}{grok_data}
 
 ## 模型與次數
 
@@ -500,6 +546,9 @@ def cmd_start(args) -> None:
                         'limits': LIMITS, 'extra': {}, 'calls': {}, 'allowed': {}, 'omp': None, 'tests': None,
                         'hashes': hashes, 'started': now()})
     print(f'record: {record}')
+    problem = outside_grok.setup_problem() if grok_model(brief) else ''
+    if problem:
+        print(f'NOTE: Grok cannot be called right now and will be absent unless this is solved before propose: {one_line(problem)}')
 
 
 # --- approvals -----------------------------------------------------------------------------
@@ -551,7 +600,7 @@ def cmd_approve(args) -> None:
         if left:
             raise TeamTaskError(note.strip())
         context()  # the brief must still be the one that the user saw
-        who = '、'.join(label(state, role) for role in ROLES)
+        who = '、'.join(label(state, role) for role in [*ROLES, *(['grok'] if grok_model(brief) else [])])
         log_approval(record, f'任務單（{who}）', args.quote, state['hashes']['brief'])
         (record / 'base-commit.txt').write_text(base + '\n')
         write_json(record / 'withheld.json', withheld_hashes(root, brief['exclude']))
@@ -634,6 +683,14 @@ def answer_text(folder: Path, kind: str) -> str:
             'Then reply with one line that says it is written.\n')
 
 
+READ_ONLY = 'You can read only this folder and cannot write anywhere.'
+
+
+def describe_folder(folder: Path) -> str:
+    names = ', '.join(f'material/{path.name}' for path in sorted((folder / 'material').iterdir()))
+    return f'Your folder has repo/ (a filtered copy of the project) and {names}.'
+
+
 def prepare_codex(folder: Path, state: dict, brief: dict, kind: str, prompt: str, material: dict) -> str:
     """Fill the only folder this role may read; return the prompt."""
     skipped = make_copy(Path(state['root']), folder / 'repo', brief['exclude'])
@@ -644,10 +701,9 @@ def prepare_codex(folder: Path, state: dict, brief: dict, kind: str, prompt: str
     for name, value in material.items():
         data = value if isinstance(value, bytes) else value.encode('utf-8')
         (folder / 'material' / name).write_bytes(data)
-    names = ', '.join(f'material/{name}' for name in sorted(material))
-    where = f'Your folder has repo/ (a filtered copy of the project) and {names}.'
+    where = describe_folder(folder)
     if state['agents']['codex'] == 'cli':
-        text = prompt_text(prompt, f'{where} You can read only this folder and cannot write anywhere.')
+        text = prompt_text(prompt, f'{where} {READ_ONLY}')
     else:
         text = prompt_text(prompt, where) + answer_text(folder, kind)
     (folder / 'PROMPT.md').write_text(text, encoding='utf-8')  # so that it is scanned as well
@@ -792,9 +848,72 @@ def call_omp(record: Path, folder: Path, brief: dict, files: list[str], result: 
         result['error'] = str(exc)
 
 
-def save_proposal(record: Path, agent: str, data: dict) -> None:
+def prepare_grok(folder: Path, codex_folder: Path) -> str:
+    """Give Grok the same copy and brief as Codex, in a folder of its own; return the prompt."""
+    for name in ('repo', 'material'):
+        shutil.copytree(codex_folder / name, folder / name)
+    text = prompt_text('proposal', f'{describe_folder(folder)} {READ_ONLY}')
+    (folder / 'PROMPT.md').write_text(text, encoding='utf-8')  # so that it is scanned as well
+    return text
+
+
+def call_grok(folder: Path, prompt: str, model: str, in_use: contextlib.ExitStack, result: dict) -> None:
+    """Runs in a thread, so it leaves state.json alone: a second writer would undo what the first one saved."""
+    try:
+        with in_use:  # until Grok has ended and not until Codex has, because another task may be waiting for the folder
+            reply = outside_grok.call(folder, prompt, tt_agents.load_schema('proposal'), model)
+        answer = reply.pop('answer')
+        result.update(reply)  # what it cost and left behind counts, even when the answer cannot be saved
+        json.dumps(answer, ensure_ascii=False).encode('utf-8')  # JSON can hold half a character, which no file can
+        result['answer'] = answer
+    except outside_grok.NoAnswer as exc:
+        result.update(error=exc.reason, warning=exc.warning)
+    except Exception as exc:  # an absent Grok must never stop the task
+        result['error'] = f'{type(exc).__name__}: {exc}'
+
+
+def run_beside(main: Callable[[], dict | None], others: list[Callable[[], None]]) -> dict | None:
+    """Run `main` here and the others in threads; return what `main` returns once all have ended.
+
+    When `main` fails the others still finish, because they are paid for. An interruption stops them all, and then too this
+    waits for them: each removes what it left behind before it ends.
+    """
+    all_started, interrupted, ended = threading.Event(), threading.Event(), [threading.Event() for _ in others]
+
+    def one(call: Callable[[], None], done: threading.Event) -> None:
+        all_started.wait()
+        try:
+            if not interrupted.is_set():
+                call()
+        finally:
+            done.set()
+    result, failed = None, None
+    try:
+        for call, done in zip(others, ended):
+            threading.Thread(target=one, args=(call, done)).start()
+        all_started.set()
+        try:
+            result = main()
+        except Exception as exc:
+            failed = exc
+        for done in ended:  # not join(): in Python 3.12 a thread whose join was interrupted counts as ended while it still runs
+            done.wait()
+    except BaseException:
+        interrupted.set()
+        # More than once, because a call may be just about to start its program.
+        while all_started.is_set() and not all(done.is_set() for done in ended):
+            tt_agents.stop_all()
+            time.sleep(0.05)
+        all_started.set()  # those that did start can end now, without a call
+        raise
+    if failed:
+        raise failed
+    return result
+
+
+def save_proposal(record: Path, agent: str, data: dict, **changes) -> None:
     ideas = [{'id': f'{agent}-{n}', **idea} for n, idea in enumerate(data['ideas'], 1)]
-    save_output(record, f'proposal-{agent}.json', {**data, 'ideas': ideas})
+    save_output(record, f'proposal-{agent}.json', {**data, 'ideas': ideas}, **changes)
 
 
 def cmd_propose(args) -> None:
@@ -809,37 +928,61 @@ def cmd_propose(args) -> None:
     save_state(record, state)
     brief_md = render_brief(brief, state['agents'], limits_of(state), outgoing=True)
     ask_omp = 'propose-omp' not in state['calls']
+    wants_grok = grok_model(brief) and state.get('grok') is None
+    ask_grok = wants_grok and 'propose-grok' not in state['calls']
     cli = {role: who == 'cli' for role, who in state['agents'].items()}
-    with Workspace() as work:
+    with Workspace() as work, contextlib.ExitStack() as grok_folder:
         folders = [work.base / 'codex']
         text = prepare_codex(folders[0], state, brief, 'proposal', 'proposal', {'brief.md': brief_md})
         if ask_omp:
             folders.append(work.base / 'omp')
-            files = prepare_omp(folders[1], state, brief, brief_md)
+            files = prepare_omp(work.base / 'omp', state, brief, brief_md)
+        if ask_grok:
+            folders.append(work.base / 'grok')
+            grok_text = prepare_grok(work.base / 'grok', folders[0])
         scan(folders)
         if cli['codex']:
             ensure_codex_ready(brief)
-            reserve_call(record, 'propose')
         omp: dict = {}
-        worker = None
+        grok: dict = {}
+        if ask_grok:
+            # The last check, so that nothing slow lies between it and the call.
+            try:
+                grok_folder.enter_context(outside_grok.ready())
+            except Exception as exc:  # an absent Grok must never stop the task
+                grok['error'] = str(exc)
+        others = []
+        if cli['codex']:
+            reserve_call(record, 'propose')
         if ask_omp and cli['omp']:
             reserve_call(record, 'propose-omp')
-            worker = threading.Thread(target=call_omp, args=(record, work.base / 'omp', brief, files, omp))
-            worker.start()
+            others.append(lambda: call_omp(record, work.base / 'omp', brief, files, omp))
+        call_it = ask_grok and not grok
+        if call_it:
+            reserve_call(record, 'propose-grok')
+            others.append(lambda: call_grok(work.base / 'grok', grok_text, grok_model(brief), grok_folder, grok))
 
-        def both() -> dict | None:
+        def everybody() -> dict | None:
             try:
-                return call_codex(record, folders[0], brief, 'propose', 'proposal', text) if cli['codex'] else None
+                return run_beside(lambda: call_codex(record, folders[0], brief, 'propose', 'proposal', text)
+                                  if cli['codex'] else None, others)
+            except (KeyboardInterrupt, SystemExit):
+                if call_it and 'answer' not in grok:
+                    grok['error'] = 'the command was interrupted'
+                raise
             finally:
-                if worker:
-                    worker.join()
+                if ask_omp and cli['omp']:
                     settle_omp(record, omp)
-        data = guarded_codex(record, state, 'propose', before, both)
+                if ask_grok:
+                    settle_grok(record, grok)
+        data = guarded_codex(record, state, 'propose', before, everybody)
         if data:
             save_proposal(record, 'codex', data)
         waiting = [role for role in ROLES if not cli[role] and (role == 'codex' or ask_omp)]
         if 'omp' not in waiting and load_state(record)['omp'] is None:
             settle_omp(record, {'error': 'its only attempt was used before this retry'})
+        if wants_grok and not ask_grok:
+            settle_grok(record, {'error': 'its only attempt was used before this retry'})
         if waiting:
             work.hand_over(record, 'propose', dict.fromkeys(waiting, 'proposal'), before)
     finish_propose(record)
@@ -856,6 +999,23 @@ def settle_omp(record: Path, result: dict) -> None:
         print(f"{label(state, 'omp')} is absent: {state['omp_error']}. The task continues without it")
 
 
+def settle_grok(record: Path, result: dict) -> None:
+    """Store how Grok did. Its attempt is over then, whatever happens to Codex."""
+    answered, warning = 'answer' in result, one_line(result.get('warning', '')) or None
+    reason = None if answered else one_line(result.get('error', 'no answer'))
+    if answered or result.get('warning') is not None:  # it was called, so the user may want to know at what cost
+        cost = result.get('cost_usd')
+        (record / 'log-propose-grok.txt').write_text(
+            f"model: {result.get('model', 'not reported')}\ncost: {'not reported' if cost is None else f'{cost} USD'}\n"
+            f"problem: {reason or 'none'}\nleft behind: {warning or 'nothing'}\n", encoding='utf-8')
+    changes = {'grok': 'answered' if answered else 'absent', 'grok_error': reason, 'grok_warning': warning}
+    if answered:
+        save_proposal(record, 'grok', result['answer'], **changes)
+    else:
+        save_state(record, {**load_state(record), **changes})
+        print(f'Grok is absent: {reason}. The task continues without it')
+
+
 def finish_propose(record: Path) -> None:
     state = load_state(record)
     if not state['pending']:
@@ -865,7 +1025,7 @@ def finish_propose(record: Path) -> None:
 
 def all_ideas(record: Path, state: dict) -> dict[str, dict]:
     ideas = {}
-    for agent in ('codex', 'omp'):
+    for agent in PROPOSERS:
         data = read_output(record, state, f'proposal-{agent}.json')
         for idea in data['ideas'] if data else []:
             ideas[idea['id']] = {**idea, 'source': agent}
@@ -1106,7 +1266,8 @@ def report_key(record: Path, state: dict) -> str:
 def count_calls(state: dict) -> str:
     used = {'cli': 0, 'subagent': 0}
     for stage, number in state['calls'].items():
-        used[state['agents']['omp' if stage == 'propose-omp' else 'codex']] += number
+        # Nobody stands in for Grok, so its call was always an external one.
+        used['cli' if stage == 'propose-grok' else state['agents']['omp' if stage == 'propose-omp' else 'codex']] += number
     return f"外部呼叫 {used['cli']} 次" + (f"，Claude subagent {used['subagent']} 次" if used['subagent'] else '')
 
 
@@ -1157,6 +1318,8 @@ def irregularities(record: Path, state: dict) -> list[str]:
     if state.get('unsent'):
         found.append(f"- 這些變更沒有送給 {label(state, 'codex')} 審查（排除、非文字、過大或子 repo）："
                      + listed(state['unsent']))
+    if state.get('grok_warning'):
+        found.append(f"- Grok 的資料夾裡可能還留著專案內容，請你看過後自己刪除：{state['grok_warning']}")
     return found
 
 
@@ -1208,6 +1371,8 @@ def cmd_report(args) -> None:
                    for row in rows if row['adopted'] and row['idea_id'] in ideas]
     if state['omp'] == 'absent':
         adopted.append(f"- {label(state, 'omp')} 缺席：呼叫失敗或回覆不能用，這次沒有它的意見。原因：{state['omp_error']}")
+    if state.get('grok') == 'absent':
+        adopted.append(f"- {label(state, 'grok')} 缺席：這次沒有它的意見，也沒有人代替。原因：{state['grok_error']}")
     minors = [describe(f) for f in findings if f['severity'] == 'minor']
     text = f"# 報告：{state['title']}\n\n{count_calls(state)}。{count_rounds(state)}。\n"
     for head, lines in (('需要你決定的事', decide), ('已修正的重大問題', fixed), ('測試結果', [tests]),
@@ -1276,17 +1441,36 @@ COMMANDS = {'check': cmd_check, 'start': cmd_start, 'approve': cmd_approve, 'pro
             'report': cmd_report, 'close': cmd_close, 'status': cmd_status}
 
 
-def _terminate(number, frame) -> None:
-    # Without this, a killed command would leave the agents running with no time limit.
-    tt_agents.stop_all()
-    raise SystemExit(128 + number)
+@contextlib.contextmanager
+def one_interruption():
+    """The first Ctrl-C or request to end stops the agents and the command; a second one cannot disturb the cleaning up."""
+    # A shell starts programs in the background with Ctrl-C ignored, and that stays so.
+    before = {number: signal.getsignal(number) for number in ENDING
+              if number != signal.SIGINT or signal.getsignal(number) is signal.default_int_handler}
+
+    def interrupt(number, frame) -> None:
+        for other in before:
+            signal.signal(other, signal.SIG_IGN)
+        # Without this, a killed command would leave the agents running with no time limit.
+        tt_agents.stop_all()
+        raise KeyboardInterrupt if number == signal.SIGINT else SystemExit(128 + number)
+    for number in before:
+        signal.signal(number, interrupt)
+    try:
+        yield
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler or signal.SIG_DFL)  # None: it was not set from Python
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
+    with one_interruption():
+        return run_command(args)
+
+
+def run_command(args: argparse.Namespace) -> int:
     command = COMMANDS[args.command]
-    for number in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(number, _terminate)
     try:
         if args.command in ('check', 'status'):
             command(args)

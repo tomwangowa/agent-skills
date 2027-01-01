@@ -9,6 +9,8 @@ disable-model-invocation: true
 One-way mirror of `~/.claude/skills/` to configured agent skill folders.
 Always runs a dry-run preview first, then asks for confirmation before writing any files.
 
+Grok is not a target and does not need one. Grok CLI already reads `~/.claude/skills` and the skills of installed Claude Code plugins, so a synced copy would show every skill as a duplicate.
+
 The source root's `runtime/` directory is part of the mirror. It contains the shared Python package used by standalone hooks such as `session-preferences`; excluding it can leave a newer hook paired with an older runtime. `__pycache__/` remains excluded.
 
 `--dry-run` is different: it is a genuinely read-only command for inspecting a proposed sync. It never creates a missing target directory, prompts for confirmation, or runs a non-dry-run (mutating) `rsync`; missing targets are reported as skipped. The regular command's preview is followed by an interactive sync after confirmation, so it may create missing target directories before showing that preview.

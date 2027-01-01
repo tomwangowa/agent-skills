@@ -102,6 +102,20 @@
     {
       "availability": "available_to_install",
       "category": "design-planning",
+      "id": "goal-preflight",
+      "invocation_intent": "user",
+      "lifecycle": "experimental",
+      "package": "quality-gates",
+      "provider": "quality-gates:goal-preflight",
+      "surfaces": {
+        "listed_in_readme": false,
+        "routable": true,
+        "sync": false
+      }
+    },
+    {
+      "availability": "available_to_install",
+      "category": "design-planning",
       "id": "brainstorming",
       "invocation_intent": "model",
       "lifecycle": "promoted",
@@ -443,6 +457,20 @@
       "lifecycle": "personal",
       "package": "repo-workflow",
       "provider": "repo-workflow:understand-repo",
+      "surfaces": {
+        "listed_in_readme": false,
+        "routable": true,
+        "sync": true
+      }
+    },
+    {
+      "availability": "available_to_install",
+      "category": "productivity-tracking",
+      "id": "git-status-tui",
+      "invocation_intent": "user",
+      "lifecycle": "experimental",
+      "package": "repo-workflow",
+      "provider": "repo-workflow:git-status-tui",
       "surfaces": {
         "listed_in_readme": false,
         "routable": true,

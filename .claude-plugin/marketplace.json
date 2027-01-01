@@ -22,21 +22,21 @@
       "displayName": "Towa: Quality Gates",
       "name": "quality-gates",
       "source": "./plugins/claude/quality-gates",
-      "version": "0.4.0"
+      "version": "0.5.0"
     },
     {
       "description": "technical-decisions skills",
       "displayName": "Towa: Technical Decisions",
       "name": "technical-decisions",
       "source": "./plugins/claude/technical-decisions",
-      "version": "0.2.8"
+      "version": "0.2.9"
     },
     {
       "description": "repo-workflow skills",
       "displayName": "Towa: Repo Workflow",
       "name": "repo-workflow",
       "source": "./plugins/claude/repo-workflow",
-      "version": "0.3.3"
+      "version": "0.4.0"
     },
     {
       "description": "content-tools skills",
@@ -64,7 +64,7 @@
       "displayName": "Towa: Skill Toolbox",
       "name": "skill-toolbox",
       "source": "./plugins/claude/skill-toolbox",
-      "version": "0.1.9"
+      "version": "0.1.10"
     }
   ]
 }

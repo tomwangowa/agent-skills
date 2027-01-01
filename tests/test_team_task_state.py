@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 
 from team_task_support import BRIEF, FAKE_SECRET, GITLEAKS, ROOT, RepoCase
 
@@ -15,6 +16,38 @@ class CheckTests(RepoCase):
         text = self.refused(2, 'check', '--purpose', 'add login')
         self.assertIn('/repo-workflow:task-bootstrap add login', text)
         self.assertIn('git worktree add -b', text)  # for users without the repo-workflow plugin
+
+    def hint(self, cwd):
+        """Paste the printed command, as the user would, and return where the worktree is."""
+        self.enter(cwd)
+        line = next(line for line in self.refused(2, 'check').splitlines() if line.startswith('git worktree add'))
+        done = subprocess.run(['/bin/sh', '-c', line.replace('<name>', 'demo')], cwd=cwd, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, f'{line}: {done.stderr}')
+        listed = self.git('worktree', 'list', '--porcelain', cwd=cwd).splitlines()
+        return next(Path(entry[9:]) for entry in listed if entry.startswith('worktree ') and entry.endswith('/demo'))
+
+    def test_the_printed_command_puts_the_worktree_beside_the_main_repository(self):
+        base = self.temp / "Sam's code"
+        shutil.copytree(self.repo, base / 'shop')
+        self.git('checkout', '-q', 'main', cwd=base / 'shop')
+        self.git('clone', '-q', '--bare', str(base / 'shop'), str(base / 'plain.git'))
+        self.git('clone', '-q', '--bare', str(base / 'shop'), str(base / 'hidden/.bare'))
+        (base / 'data').mkdir()
+        self.git('clone', '-q', '--separate-git-dir', str(base / 'data/x'), str(base / 'shop'), str(base / 'split'))
+        for repo, folder in (('shop', 'elsewhere/old-name'), ('plain.git', 'plain-tree'), ('hidden/.bare', 'hidden/tree')):
+            self.git('worktree', 'add', '-q', '--detach', str(base / folder), cwd=base / repo)
+        (base / 'outer').mkdir()
+        self.git('init', '-q', '-b', 'main', cwd=base / 'outer')
+        self.git('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', str(base / 'shop'), 'part', cwd=base / 'outer')
+        self.git('worktree', 'add', '-q', '--detach', str(base / 'part-tree'), cwd=base / 'outer/part')
+        for cwd, name in (('elsewhere/old-name', 'shop'), ('plain-tree', 'plain'), ('hidden/tree', 'hidden'), ('split', 'split'),
+                          ('outer/part', 'part'), ('part-tree', 'part')):  # a submodule's are not inside the outer project
+            with self.subTest(cwd):
+                made = self.hint(base / cwd)
+                self.assertEqual(made, base / 'worktrees' / name / 'demo')
+                # Two of them belong to the same repository.
+                self.git('worktree', 'remove', '--force', str(made), cwd=base / cwd)
+                self.git('branch', '-D', 'task/demo', cwd=base / cwd)
 
     def test_check_refuses_detached_head(self):
         self.git('checkout', '-q', '--detach')

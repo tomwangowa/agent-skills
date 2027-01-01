@@ -1,6 +1,6 @@
 # repo-workflow
 
-Version 0.3.3; codex CLI.
+Version 0.4.0; codex CLI.
 
 Included skills:
 
@@ -12,6 +12,7 @@ Included skills:
 - `repo-workflow:understand-file`
 - `repo-workflow:understand-function`
 - `repo-workflow:understand-repo`
+- `repo-workflow:git-status-tui`
 
 Read [installation and setup](installation.md), [migration and recovery](migration.md),
 [Superpowers compatibility](superpowers-compatibility.md) and [team instructions](team-instructions.md).

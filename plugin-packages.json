@@ -4,7 +4,7 @@
     {
       "name": "quality-gates",
       "display_name": "Towa: Quality Gates",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "skills": [
         "code-review-claude",
         "code-review-codex",
@@ -13,7 +13,8 @@
         "pr-review-assistant",
         "secure-ai-development-gate",
         "review-convergence-gate",
-        "team-task"
+        "team-task",
+        "goal-preflight"
       ],
       "platforms": [
         "claude",
@@ -28,6 +29,14 @@
         "secure-ai-development-gate/scripts/gitleaks-rules.toml",
         "secure-ai-development-gate/scripts/scan-secrets.sh",
         "secure-ai-development-gate/scripts/scan-staged-secrets.sh",
+        "goal-preflight/agents/openai.yaml",
+        "goal-preflight/assets/brief.md",
+        "goal-preflight/assets/outside-answer.json",
+        "goal-preflight/assets/outside-prompt.md",
+        "goal-preflight/scripts/outside_check.py",
+        "goal-preflight/scripts/outside_material.py",
+        "goal-preflight/scripts/outside_send.py",
+        "goal-preflight/scripts/preflight.py",
         "team-task/prompts/code-round1.md",
         "team-task/prompts/code-followup.md",
         "team-task/prompts/debate.md",
@@ -39,7 +48,9 @@
         "team-task/schema/proposal.json",
         "team-task/schema/response.json",
         "team-task/schema/review.json",
+        "team-task/scripts/grok_isolation.py",
         "team-task/scripts/isolation_check.py",
+        "team-task/scripts/outside_grok.py",
         "team-task/scripts/team_task.py",
         "team-task/scripts/tt_agents.py",
         "team-task/scripts/tt_repo.py",
@@ -82,7 +93,7 @@
     {
       "name": "technical-decisions",
       "display_name": "Towa: Technical Decisions",
-      "version": "0.2.8",
+      "version": "0.2.9",
       "skills": [
         "brainstorming",
         "assumption-extractor",
@@ -169,7 +180,7 @@
     {
       "name": "repo-workflow",
       "display_name": "Towa: Repo Workflow",
-      "version": "0.3.3",
+      "version": "0.4.0",
       "skills": [
         "code-story-teller",
         "repo-sync",
@@ -178,7 +189,8 @@
         "task-bootstrap",
         "understand-file",
         "understand-function",
-        "understand-repo"
+        "understand-repo",
+        "git-status-tui"
       ],
       "platforms": [
         "claude",
@@ -186,6 +198,8 @@
       ],
       "runtime_resources": [
         "code-story-teller/README.md",
+        "git-status-tui/agents/openai.yaml",
+        "git-status-tui/scripts/git-status.sh",
         "handoff/agents/openai.yaml",
         "session-start/scripts/handoffs.py",
         "session-start/agents/openai.yaml",
@@ -470,7 +484,7 @@
     {
       "name": "skill-toolbox",
       "display_name": "Towa: Skill Toolbox",
-      "version": "0.1.9",
+      "version": "0.1.10",
       "skills": [
         "skill-auditor",
         "skill-router",

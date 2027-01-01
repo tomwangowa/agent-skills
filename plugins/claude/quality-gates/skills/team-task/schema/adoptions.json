@@ -17,7 +17,8 @@
         "type": "string",
         "enum": [
           "codex",
-          "omp"
+          "omp",
+          "grok"
         ]
       },
       "adopted": {

@@ -125,7 +125,7 @@ plugin 驗收說明、逐項結果與安裝器歷程，請見[驗收說明](docs
 - [handoff](./handoff/SKILL.md) — 留下可接手的 session 交接。
 - [role-orchestrator](./role-orchestrator/SKILL.md) — 協調 PM → RD 工作。
 - [skill-router](./skill-router/SKILL.md) — 找到適合的 skill 或 workflow。
-- [skill-sync](./skill-sync/SKILL.md) — 同步 skills 到其他 agent surface。
+- [skill-sync](./skill-sync/SKILL.md) — 同步 skills 到其他 agent surface。Grok 不需要：它本來就會讀 `~/.claude/skills` 和已安裝的 Claude Code plugin，同步過去只會讓 skill 重複出現。
 - [tech-research-pipeline](./tech-research-pipeline/SKILL.md) — 跑一條嚴謹的研究流程。
 <!-- core-skills:end -->
 
@@ -191,17 +191,18 @@ brainstorming → tech-feasibility → assumption-extractor → micro-poc-valida
 
 ## 關於多 AI 協作任務
 
-同一個 AI 自己規劃、自己寫、自己審查，會看不到自己的盲點。`team-task` 讓一件任務多聽兩個 AI 的意見，不必在工具之間手動複製內容：
+同一個 AI 自己規劃、自己寫、自己審查，會看不到自己的盲點。`team-task` 讓一件任務多聽其他 AI 的意見，不必在工具之間手動複製內容：
 
 | 角色 | 由誰擔任 | 做什麼 |
 |------|---------|--------|
 | 主導 | Claude Code | 執行任務，也是唯一修改檔案的 AI |
 | 第二意見 | Codex | 提案、辯論計畫最多兩次、審查程式碼最多四輪 |
 | 額外想法 | omp（可自選模型的命令列工具） | 提案一次 |
+| 額外想法（你要求才加） | Grok | 提案一次 |
 
-- **由你決定：** 你先核准任務單，上面列出會送出的資料、模型和呼叫次數；之後再核准計畫。每件任務最多 8 次外部呼叫，沒有重大問題就提早停；要加跑或重試，都要你同意。（`quality-gates` 0.4.0 之前的上限是 5 次。）它不會自動 commit。
+- **由你決定：** 你先核准任務單，上面列出會送出的資料、模型和呼叫次數；之後再核准計畫。每件任務最多 8 次外部呼叫，有 Grok 時最多 9 次，沒有重大問題就提早停；要加跑或重試，都要你同意。（`quality-gates` 0.4.0 之前的上限是 5 次。）它不會自動 commit。
 - **你的資料：** 其他 AI 拿到的是掃描過秘密的專案副本，不含 `.env` 檔案和你排除的路徑。秘密掃描認不出個資和客戶資料，這類路徑要自己排除，也要先確認公司允許把程式碼送到這些服務。
-- **缺少工具時：** 沒有安裝 Codex 或 omp，就由全新的 Claude subagent 代替，並寫在報告裡。
+- **缺少工具時：** 沒有安裝 Codex 或 omp，就由全新的 Claude subagent 代替，並寫在報告裡。Grok 沒有人代替：沒安裝、沒登入，或專案太大來不及回答時，任務照常進行，報告會寫明原因。
 
 這個 skill 還在實驗階段，只有你輸入指令才會執行。請在任務自己的分支上輸入：
 
@@ -210,6 +211,22 @@ brainstorming → tech-feasibility → assumption-extractor → micro-poc-valida
 ```
 
 需要 `quality-gates` 0.3.0 以上，而且只有 Claude Code 能用。適合有多種做法，或牽涉邏輯、資安的修改；改錯字不需要用它。首次設定見[使用範例](docs/plugins/usage-examples-zh.md)。
+
+---
+
+## 關於無人看管的執行與 Git 總覽
+
+`goal-preflight` 幫你準備一件任務，讓 Claude Code 在你離開時做完。它把需求整理成任務說明，寫一份會實際操作成品的完成檢查，先把每個動作試過一遍，最後給你一行 `/goal` 指令貼上。還在實驗階段，包含在 `quality-gates` 0.5.0 以上，只有 Claude Code 能用：
+
+```text
+/quality-gates:goal-preflight <要做或要修的東西>
+```
+
+`git-status-tui` 用一個面板顯示單一 repo，或一個資料夾底下所有 repo 的狀態。它只讀取，不會 fetch。包含在 `repo-workflow` 0.4.0 以上，需要 Git 和 Perl。在 Codex 輸入 `$git-status-tui`，在 Claude Code 輸入：
+
+```text
+/repo-workflow:git-status-tui
+```
 
 ---
 
@@ -345,7 +362,9 @@ Activity records 可與 `work-log-analyzer` 搭配使用，跨專案和 session 
 |-------|------|
 | code-review-gemini | 已退役的遷移參考，不是支援中的 review 路徑 |
 | code-review-claude | 無外部依賴 |
-| team-task | macOS 或 Linux 上的 Claude Code、Git、Python 3，以及 gitleaks 8.27.0+ 或 trufflehog 3.97.5+；建議安裝 Codex CLI 和 omp |
+| team-task | macOS 或 Linux 上的 Claude Code、Git、Python 3，以及 gitleaks 8.27.0+ 或 trufflehog 3.97.5+；建議安裝 Codex CLI 和 omp，Grok CLI 可裝可不裝 |
+| goal-preflight | Claude Code、Git、Python 3；選用的外部檢查需要 Codex CLI 或 Grok CLI，以及和 team-task 相同的掃描工具 |
+| git-status-tui | Git、Perl |
 | secure-ai-development-gate | gitleaks 8.27.0+（建議；掃描歷史需要 Git 2.31+）或 trufflehog 3.97.5+；兩者都沒有時，只檢查常見樣式 |
 | raise-the-bar | Python 3 和評審用的 CLI（Codex、omp 或 Claude Code）；送出的內容用同樣的工具掃描 |
 | code-story-teller | Git |

@@ -125,7 +125,7 @@ For a sync preview that makes no filesystem changes, run `bash skill-sync/script
 - [handoff](./handoff/SKILL.md) — preserve a session handoff.
 - [role-orchestrator](./role-orchestrator/SKILL.md) — coordinate PM → RD work.
 - [skill-router](./skill-router/SKILL.md) — discover the right skill or workflow.
-- [skill-sync](./skill-sync/SKILL.md) — sync skills to other agent surfaces.
+- [skill-sync](./skill-sync/SKILL.md) — sync skills to other agent surfaces. Not needed for Grok: it already reads `~/.claude/skills` and installed Claude Code plugins, so a sync would only show duplicates.
 - [tech-research-pipeline](./tech-research-pipeline/SKILL.md) — run a rigorous research workflow.
 <!-- core-skills:end -->
 
@@ -191,17 +191,18 @@ You don't need to run the full pipeline every time. Each skill works independent
 
 ## About Team Tasks
 
-One AI that plans, writes and reviews its own work misses its own blind spots. `team-task` gets a second and a third opinion on one task, without copying text between tools by hand:
+One AI that plans, writes and reviews its own work misses its own blind spots. `team-task` gets opinions from other AIs on one task, without copying text between tools by hand:
 
 | Role | Who | What it does |
 |------|-----|--------------|
 | Lead | Claude Code | Runs the task and is the only one that edits files |
 | Second opinion | Codex | Proposes, debates the plan at most twice, reviews the code for at most four rounds |
 | Extra idea | omp, a command-line tool that lets you choose the model | Proposes once |
+| Extra idea, only if you ask for it | Grok | Proposes once |
 
-- **You decide.** You approve the brief, which lists the data to be sent, the models and the number of calls, and later the plan. A task makes at most 8 outside calls and stops early when nothing serious is left. More rounds and retries happen only when you agree. (Before `quality-gates` 0.4.0 the limit was 5 calls.) It never commits by itself.
+- **You decide.** You approve the brief, which lists the data to be sent, the models and the number of calls, and later the plan. A task makes at most 8 outside calls, or at most 9 with Grok, and stops early when nothing serious is left. More rounds and retries happen only when you agree. (Before `quality-gates` 0.4.0 the limit was 5 calls.) It never commits by itself.
 - **Your data.** The other AIs get a copy of the project that was scanned for secrets, without `.env` files and the paths you exclude. A secret scan does not recognize personal or customer data, so exclude those paths yourself, and check that your company allows the code to go to these services.
-- **Missing tools.** If Codex or omp is not installed, a new Claude subagent takes its place, and the report says so.
+- **Missing tools.** If Codex or omp is not installed, a new Claude subagent takes its place, and the report says so. Grok has no replacement: when it is not installed, not logged in or too slow, which can happen with a large project, the task goes on without it and the report says why.
 
 It is experimental and runs only when you type it, on your task's own branch:
 
@@ -210,6 +211,22 @@ It is experimental and runs only when you type it, on your task's own branch:
 ```
 
 It needs the `quality-gates` package 0.3.0 or later and is available in Claude Code only. Use it for changes with several possible approaches, or changes that involve logic or security; it is not worth it for a typo. See the [usage guide](docs/plugins/usage-examples-en.md) for the first-time setup.
+
+---
+
+## About Unattended Runs and the Git Overview
+
+`goal-preflight` prepares a task that Claude Code then finishes without you. It turns your request into a brief and a completion check that drives the real product, tries every operation first, and gives you a `/goal` line to paste. It is experimental, is part of `quality-gates` 0.5.0 or later, and works in Claude Code only:
+
+```text
+/quality-gates:goal-preflight <what to build or fix>
+```
+
+`git-status-tui` shows the state of one repository, or of every repository in a folder, in one panel. It only reads and never fetches. It is part of `repo-workflow` 0.4.0 or later and needs Git and Perl. In Codex, type `$git-status-tui`; in Claude Code:
+
+```text
+/repo-workflow:git-status-tui
+```
 
 ---
 
@@ -344,7 +361,9 @@ Activity records can be used with `work-log-analyzer` for cross-project and cros
 |-------|-------------|
 | code-review-gemini | Deprecated migration reference; not a supported review path |
 | code-review-claude | No external dependencies |
-| team-task | Claude Code on macOS or Linux, Git, Python 3, and gitleaks 8.27.0+ or trufflehog 3.97.5+; Codex CLI and omp are recommended |
+| team-task | Claude Code on macOS or Linux, Git, Python 3, and gitleaks 8.27.0+ or trufflehog 3.97.5+; Codex CLI and omp are recommended, Grok CLI is optional |
+| goal-preflight | Claude Code, Git, Python 3; the optional outside check needs Codex CLI or Grok CLI and the same scanners as team-task |
+| git-status-tui | Git, Perl |
 | secure-ai-development-gate | gitleaks 8.27.0+ (recommended; Git 2.31+ for the history scan) or trufflehog 3.97.5+; with neither, only common patterns are checked |
 | raise-the-bar | Python 3 and a judge CLI (Codex, omp or Claude Code); the same scanners check what is sent |
 | code-story-teller | Git |

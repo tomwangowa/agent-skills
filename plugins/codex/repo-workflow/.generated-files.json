@@ -2,15 +2,15 @@
   "files": {
     ".codex-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "eea7750f95c2019d360a75ec65953f6aee43ca9d64a6078a1d455311d1466503"
+      "sha256": "610f931ecca1283be2b9b9a1a97fd1cec3d130df12fdbb0bbb3ced41c19b2a39"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "29b717896b84ba79c40803aef0c9afaf436157a321fc35e05c606c3df1870597"
+      "sha256": "9549a63b706930a5a9b5b2ed32d570a4bba5c3f95e49221a68e16710581f9f5e"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "dd4bc3f4f72b755bdd252b91c7f1d3c3e782730c9edd8b9fb80d885996b1a63a"
+      "sha256": "7e6f464935b307b6e05452b98dace5e618f78b5e00097882521d2a2d12dda459"
     },
     "installation.md": {
       "mode": 420,
@@ -27,6 +27,18 @@
     "skills/code-story-teller/SKILL.md": {
       "mode": 420,
       "sha256": "f68939f9ea5d6516463b3da0dcfb4aa6ab529779dd06432ef8c46359eea3497c"
+    },
+    "skills/git-status-tui/SKILL.md": {
+      "mode": 420,
+      "sha256": "d8e17c110bbdcb888084ce683e7a238348caa2b1423d65bde88b7d871e96481e"
+    },
+    "skills/git-status-tui/agents/openai.yaml": {
+      "mode": 420,
+      "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
+    },
+    "skills/git-status-tui/scripts/git-status.sh": {
+      "mode": 493,
+      "sha256": "5ea9c4e6e6f4a66e762d946951d2ac21cfc200e8c362d83640a55264e49d3137"
     },
     "skills/handoff/SKILL.md": {
       "mode": 420,
@@ -54,7 +66,7 @@
     },
     "skills/skills-catalog.json": {
       "mode": 420,
-      "sha256": "786525503e2585f22a5f0413aeca872287da5ac47ad5cae847f1c4cbdc4a000e"
+      "sha256": "5e3c7f16dec5fe48f822dfb66877b0a3c7d43ccbb4a439138c6e7503fde7531f"
     },
     "skills/task-bootstrap/SKILL.md": {
       "mode": 420,
