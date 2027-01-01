@@ -41,6 +41,7 @@ FILLED = {
     "- （待填：這個專案的其他限制。沒有就刪掉這一行。）\n": "",
     "找漏項的模型：無": "找漏項的模型：another model",
     "找漏項的結果：無": "找漏項的結果：proof/missed.txt",
+    "外部檢查的結果：無": "外部檢查的結果：`proof/outside.md`",
 }
 TOOL_OK, TOOL_BAD = "the verification tool passes on what works", "the verification tool catches the broken version"
 NOT_YET, ONCE = "the completion check fails before the work", "the completion check can pass"
@@ -97,7 +98,7 @@ class PreflightTest(unittest.TestCase):
             text = text.replace(old, new, 1)
         for name, content in ((".goal/brief.md", text), (".goal/check-done.sh", DONE), ("tool", TOOL), ("app/main.sh", "echo hi"), ("lib/__init__.py", ""), ("odd\nname", "x"),
                               ("app/checks/deep/helper.py", "x = 1"), ("a file/中文.txt", "x"), ("proof/enter.txt", "screen"),
-                              ("proof/store.txt", "kept"), ("proof/missed.txt", "none"), ("proof/passed.txt", PASSED)):
+                              ("proof/store.txt", "kept"), ("proof/missed.txt", "none"), ("proof/outside.md", "one hole"), ("proof/passed.txt", PASSED)):
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             (self.root / name).write_text(content, encoding="utf-8")
         for name in ("tool", ".goal/check-done.sh"):
@@ -271,6 +272,26 @@ class PreflightTest(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         code, _, output = self.preflight()
         self.assertEqual((code, output.count("REMIND")), (0, 3), output)
+
+    def test_an_outside_check_that_was_not_done_is_a_reminder(self):
+        path = self.root / ".goal/brief.md"
+        text = path.read_text(encoding="utf-8")
+        for what, changed, expected in (
+                ("無", text.replace("`proof/outside.md`", "無"), "REMIND  no other AI looked for wrong products that the completion check accepts"),
+                ("an older brief", text[:text.index("## 外部檢查")], "REMIND  no other AI looked for wrong products that the completion check accepts"),
+                ("a field without a value", text.replace("`proof/outside.md`", ""), "REMIND  no other AI looked for wrong products that the completion check accepts"),
+                ("no such file", text.replace("proof/outside.md", "proof/none.md"), "REMIND  外部檢查的結果: proof/none.md is not a file")):
+            with self.subTest(what):
+                self.assertNotEqual(changed, text)
+                path.write_text(changed, encoding="utf-8")
+                code, _, output = self.preflight()
+                self.assertEqual((code, output.count("REMIND")), (0, 1), output)
+                self.assertIn(expected, output)
+                self.assertIn("\nREADY. ", output)
+
+    def test_an_outside_check_with_a_result_is_silent(self):
+        code, _, output = self.preflight()
+        self.assertEqual((code, output.count("REMIND")), (0, 0), output)
 
 
 if __name__ == "__main__":
