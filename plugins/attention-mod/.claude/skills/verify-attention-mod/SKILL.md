@@ -54,7 +54,7 @@ Prove a new check can fail: run it on a version without the change.
     mkdir -p "$TMPDIR/old" && git archive <commit> . | tar -x -C "$TMPDIR/old"
     V run edit --plugin "$TMPDIR/old"
 
-Known bad: `e9f08ec` fails `edit`, `enter`, `repeat` and `copy`; `8574ba1` fails `share`.
+Known bad: `e9f08ec` fails `edit`, `enter`, `repeat` and `copy`; `bbd4a6b` fails `copy`; `8574ba1` fails `share`.
 
 A fault that depends on timing needs many tries, at the pace of a person and of a held key. Two fixes for Enter passed
 `edit` and still lost whole notes. After a change to the note's field, run `V run enter repeat` twice.

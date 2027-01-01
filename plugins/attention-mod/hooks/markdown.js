@@ -41,21 +41,42 @@ function withoutFence(text) {
   return inside === undefined ? null : trimBlankLines(inside);
 }
 
+// Anything that could be code or HTML: a backtick, a tilde fence, a tag, or the four spaces or tab that make a code block.
+const CODE_OR_HTML = /`|~~~|<[a-z/!?]| {4}|\t/i;
+
 /** Every line of the note is there, as often as in the note, and whatever else is there is a heading. */
 export function keepsContent(note, layout) {
-  const missing = new Map();
-  for (const line of contentLines(note)) missing.set(line.content, (missing.get(line.content) ?? 0) + 1);
+  if (OWN_CHARACTERS.test(note) || OWN_CHARACTERS.test(layout)) return false;
+  const missing = new Map(), asTyped = new Map();
+  for (const {content, typed} of contentLines(note)) {
+    missing.set(content, (missing.get(content) ?? 0) + 1);
+    asTyped.set(typed, {content, left:(asTyped.get(typed)?.left ?? 0) + 1});
+  }
+  // A backslash shows in code and HTML, and one line does not tell whether it is inside. So any sign of them in the
+  // layout and every backslash counts as written: at worst the note itself is copied.
+  const hidesBackslashes = !CODE_OR_HTML.test(layout);
   // Plain lines are matched first: a heading may be an added one, a plain line may not.
   const lines = contentLines(layout).sort((a, b) => a.isHeading - b.isHeading);
-  for (const {content, isHeading} of lines) {
-    const left = missing.get(content) ?? 0;
-    if (left > 0) missing.set(content, left - 1);
+  for (const {content, shown, isHeading} of lines) {
+    const pasted = hidesBackslashes ? shown : undefined;
+    let found = [content, pasted].find(text => missing.get(text) > 0);
+    // For a line such as __init__.py, whose own signs count as marks unless they have a backslash.
+    const typed = asTyped.get(pasted);
+    if (found === undefined && typed?.left > 0 && missing.get(typed.content) > 0) {
+      typed.left--;
+      found = typed.content;
+    }
+    if (found !== undefined) missing.set(found, missing.get(found) - 1);
     else if (!isHeading) return false;
   }
   return [...missing.values()].every(left => left === 0);
 }
 
-/** The non-blank lines with what has to match. Inside a code block '#', '-' and '*' are code, not marks, so nothing is ignored there but spaces. */
+/**
+ * The non-blank lines with what has to match: `content`, for the note also `typed`, where its stars and underscores stay,
+ * and for a layout also `shown`, without the backslashes Markdown does not show. Inside a code block '#', '-' and '*'
+ * are code, not marks, so nothing is ignored there but spaces.
+ */
 function contentLines(text) {
   const lines = [];
   let fence = null;
@@ -65,7 +86,10 @@ function contentLines(text) {
     const isCode = fence !== null || mark !== undefined;
     if (fence === null) fence = mark ?? null;
     else if (mark?.startsWith(fence) && line.trim() === mark) fence = null;
-    lines.push(isCode ? {content:line.replace(/\s+/g, ''), isHeading:false} : {content:contentOf(line), isHeading:/^ {0,3}#{1,6}\s/.test(line)});
+    if (isCode) {
+      const content = line.replace(/\s+/g, '');
+      lines.push({content, typed:content, isHeading:false});
+    } else lines.push({...readings(line), isHeading:/^ {0,3}#{1,6}\s/.test(line)});
   }
   return lines;
 }
@@ -75,14 +99,28 @@ function contentLines(text) {
 // before a Chinese numeral.
 const LEADING_MARKS = /^(?:(?:#{1,6}|[-*+]|\d{1,9}[.)]|>|\[[ xX]\])\s+|(?:#{1,6}|\d{1,9}[.)]|\[[ xX]\]|-(?![零〇一二兩三四五六七八九十百千萬億]))(?=\p{Script=Han}))+/u;
 
+// The 32 signs a backslash can make literal in Markdown.
+const SIGNS = '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~';
+// What stands for a sign with a backslash while marks are taken off: 32 characters Unicode keeps for use inside a program.
+const OWN_CHARACTERS = /[\uFDD0-\uFDEF]/;
+
 /**
  * A line without its Markdown marks and spaces: what must be the same in the note and in the layout. A checked task box
  * stays: an empty one is only layout, but a check says the thing is done.
  */
-function contentOf(line) {
-  const text = line.trim();
+function readings(line) {
+  const text = line.trim().replace(/\\([!-/:-@[-`{-~])/g, (_, sign) => String.fromCharCode(0xFDD0 + SIGNS.indexOf(sign)));
+  const signs = (hidden, before) => hidden.replace(/[\uFDD0-\uFDEF]/g, sign => before + SIGNS[sign.charCodeAt(0) - 0xFDD0]);
   const marks = LEADING_MARKS.exec(text)?.[0] ?? '';
-  return (/\[[xX]\]/.test(marks) ? '[x]' : '') + withoutEmphasis(text.slice(marks.length)).replace(/\s+/g, '');
+  const box = /\[[xX]\]/.test(marks) ? '[x]' : '';
+  const rest = text.slice(marks.length);
+  const bare = box + withoutEmphasis(rest).replace(/\s+/g, '');
+  return {
+    content:signs(bare, '\\'),
+    typed:signs(box + rest.replace(/\s+/g, ''), '\\'),
+    // In a web address the backslash can break the link.
+    shown:!OWN_CHARACTERS.test(bare) || /:\/\/|www\./i.test(signs(bare, '')) ? undefined : signs(bare, ''),
+  };
 }
 
 /**

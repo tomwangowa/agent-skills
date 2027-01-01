@@ -188,16 +188,17 @@ def copy(world, report):
     term = world.start()
     term.open_notes()
     term.focus_note()
-    term.keys("[x] paid 100", 0.3)
+    term.keys("[x] paid 2*3*4", 0.3)
     term.keys("\x1b[13;2u", 0.1)
     term.keys("[ ] call Ann")
-    note = "[x] paid 100\n[ ] call Ann"
+    note = "[x] paid 2*3*4\n[ ] call Ann"
     report.check("shift+Enter starts a new line", stored(term, note), values(world))
     report.check("nothing is sent before the button is pressed", not world.api.layouts())
     good = world.api.layout
     for what, layout, message, wanted in (
-        ("a full layout is copied", good, "已複製 Markdown", "# Note\n- [x] paid 100\n- [ ] call Ann"),
-        ("a reply that drops a line copies the note itself", lambda r: "# Note\n- [x] paid 100", "已複製原文", note),
+        ("a full layout is copied", good, "已複製 Markdown", "# Note\n- [x] paid 2*3*4\n- [ ] call Ann"),
+        ("a layout with backslashes that do not show is copied", lambda r: good(r).replace("*", "\\*"), "已複製 Markdown", "# Note\n- [x] paid 2\\*3\\*4\n- [ ] call Ann"),
+        ("a reply that drops a line copies the note itself", lambda r: "# Note\n- [x] paid 2*3*4", "已複製原文", note),
         ("a reply that checks a box copies the note itself", lambda r: good(r).replace("[ ]", "[x]"), "已複製原文", note),
     ):
         world.api.layout = layout
@@ -208,12 +209,12 @@ def copy(world, report):
         report.check(what, said and copied == wanted, repr(copied))
         report.shot(term, "copied")
     sent = world.api.layouts()
-    report.check("each press sends the note once, to haiku", len(sent) == 3 and all("haiku" in r["model"] and note_of(r) == note for r in sent), len(sent))
+    report.check("each press sends the note once, to haiku", len(sent) == 4 and all("haiku" in r["model"] and note_of(r) == note for r in sent), len(sent))
     # The plugin takes Enter from the note's field, so it must still reach a button.
     term.focus_note()
     term.keys("\t", 0.3)
     term.keys("\r")
-    report.check("Tab and Enter press the button too", term.until(lambda _: len(world.api.layouts()) == 4, 5) is not None, len(world.api.layouts()))
+    report.check("Tab and Enter press the button too", term.until(lambda _: len(world.api.layouts()) == 5, 5) is not None, len(world.api.layouts()))
 
 
 def pages(world, report):
@@ -299,9 +300,9 @@ def ask_haiku(request):
     return done.stdout
 
 
-def real_haiku(evidence):
+def real_haiku(evidence, note=None):
     """The copy button once, with the reply of the real model: `claude -p` under the person's own login answers for the fake API."""
-    note = ["出門前", "[x] 付款 3,200 給 Ann", "[ ] 回覆 PR #115", "報告_草稿_最終.md 要改 2*3*4 那段", "1. 先跑測試", "2. 再 commit", "明天 09:30 開會，帶 https://example.com/a_b?c=1"]
+    note = note or ["出門前", "[x] 付款 3,200 給 Ann", "[ ] 回覆 PR #115", "報告_草稿_最終.md 要改 2*3*4 那段", "1. 先跑測試", "2. 再 commit", "明天 09:30 開會，帶 https://example.com/a_b?c=1"]
     calls, replies = [], []
 
     def answer(request):
@@ -346,17 +347,23 @@ def main():
     parser.add_argument("checks", nargs="*", metavar="check", help=f"any of: {' '.join(CHECKS)} (all when left out)")
     parser.add_argument("--plugin", type=pathlib.Path, default=PLUGIN, help="another copy of the plugin, such as an older version")
     parser.add_argument("--evidence", type=pathlib.Path, help="where the screens are kept (a new folder in the temp directory when left out)")
+    parser.add_argument("--note", type=pathlib.Path, help="a file with another sample note for real-haiku; its text is sent out")
     args = parser.parse_args()
     unknown = set(args.checks) - set(CHECKS)
     if unknown:
         parser.error(f"unknown check: {' '.join(sorted(unknown))}")
+    if args.note and args.command != "real-haiku":
+        parser.error("--note is for real-haiku only")
+    note = args.note and args.note.read_text().strip("\n").split("\n")
+    if note and any(ord(c) < 32 or ord(c) == 127 for line in note for c in line):
+        parser.error("the note is typed as keys, so it may not hold tabs or other control characters")
     if not doctor(args.plugin.resolve()):
         return 1
     if args.command == "doctor":
         return 0
     evidence = pathlib.Path(tempfile.mkdtemp(prefix="attention-mod-evidence-", dir=args.evidence))
     if args.command == "real-haiku":
-        reports = [real_haiku(evidence)]
+        reports = [real_haiku(evidence, note)]
     else:
         names = args.checks or list(CHECKS)
         # Each check has a world of its own, so they can run side by side. More than four at once made git too slow.
