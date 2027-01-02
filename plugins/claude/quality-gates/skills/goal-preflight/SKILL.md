@@ -119,7 +119,9 @@ in the project, which stays out of git.
    Fill in 可以修改的檔案 with the product files, new ones and tests the work has
    to change included. READY locks every other file, so a run cannot pass by
    loosening a check. Tests or scripts that judge the work but lie inside a
-   folder it may change go under 其中不可修改的檔案.
+   folder it may change go under 其中不可修改的檔案. List a link to a
+   file, such as an `AGENTS.md` that points to `CLAUDE.md`, next to that file:
+   the lock reads through it.
 
    Then see the check pass once. Write a throwaway version of the work in a
    copy under `.goal/tmp/`, never in the project's own files, run the check there, and save its whole output
@@ -310,6 +312,7 @@ again. So create none until the last `O send` is over. If the user runs
 | The tool "failed for another reason" | The command is wrong or it crashed; read what it printed in `.goal/tmp/output-*.txt` |
 | The completion check already passes | It does not look at the new behaviour; add that check |
 | The checks change a locked file | Write that output to `.goal/tmp/` |
+| A locked link points to a file the run may change | Put the link under 可以修改的檔案 too, or the file under 其中不可修改的檔案 when it judges the work |
 | A command times out | Make it faster, or pass `--timeout` with the seconds it needs |
 | `outside check is not available` | `team-task` is not next to this skill. Tell the user and go on without it |
 | `possible secret found`, `the secret scan did not complete` | Nothing was sent. Tell the user the place, never the content, and ask |

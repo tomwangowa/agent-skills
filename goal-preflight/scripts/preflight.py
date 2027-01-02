@@ -340,6 +340,19 @@ def check_brief(report, root, parts):
     return values, tables
 
 
+def links_to_open_files(root, locked, may, except_for):
+    """The locked links whose file the run may change: the lock holds the content that is read through the link.
+    A target that does not exist yet counts as a file, because nothing tells whether it becomes one."""
+    found = []
+    for name in locked:
+        if (root / name).is_symlink() and not (root / name).is_dir():
+            target = Path(os.path.realpath(root / name))
+            path = target.relative_to(root).as_posix() if target.is_relative_to(root) else ""
+            if path and depth(path, may) > depth(path, except_for):
+                found.append(f"{name} -> {path}")
+    return found
+
+
 def check_lock(report, root, values):
     """Whether the files the run may change are told apart from the ones that judge it."""
     locked, free = locked_files(root, values)
@@ -354,6 +367,9 @@ def check_lock(report, root, values):
             report.remind(f"{name} does not exist yet, but the run may create it. Is the name right?")
     links = [name for name in locked if (root / name).is_symlink() and (root / name).is_dir() and root not in (root / name).resolve().parents]
     report.check("no locked link to a folder outside the project", f"its files would not be locked, copy them instead: {', '.join(links)}" if links else "")
+    linked = links_to_open_files(root, locked, may, except_for)
+    report.check("no locked link to a file the run may change", "a change to the file counts as a change to the link, which is locked. Put the link under 可以修改的檔案 too, "
+                 f"or the file under 其中不可修改的檔案 when it judges the work: {', '.join(linked[:8])}{' and more' if len(linked) > 8 else ''}" if linked else "")
 
     script = values.get("完成檢查", "").split(" ")[0]
     report.check("the completion check is a locked file", "" if script in locked else f"{script or 'it'} must be the path of a file that the run may not change, such as .goal/check-done.sh")

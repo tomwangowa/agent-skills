@@ -73,6 +73,7 @@ Each entry uses two labels:
 
 #### Fixed
 
+- `[fix][core]` `goal-preflight`（`quality-gates` 0.5.1）在放行前就會擋下「連結沒列進可修改清單，它指向的檔案卻可以修改」的情況，例如指向 `CLAUDE.md` 的 `AGENTS.md`。鎖定時讀的是連結指向的內容，所以任務只要改了那個檔案，原本做完後會在收尾得到 NOT DONE。現在會列出是哪個連結，並說明要把連結也列進清單，或把檔案改列為不可修改。
 - `[fix][core]` `team-task`（`quality-gates` 0.5.0）在提案途中被 Ctrl-C 或結束訊號中斷時，會先停掉所有正在執行的 AI，等它們清理完才結束；第二次按 Ctrl-C 不會打斷清理。
 - `[fix][integration]` `task-bootstrap`（`repo-workflow` 0.3.3）建好 worktree 後，在 Claude Code 改成優先請使用者輸入 `/cd <路徑>`，讓目前的對話直接移過去，不必寫交接檔再重開 session；`cd ... && claude` 保留為備案。原本寫的「session 切不過去」不正確。`baseline` 模式仍優先建議開新 session，因為在 Claude Code 2.1.358 實測，`/cd` 之後不會出現只存在於新 worktree 的 skill，與官方文件所說的立即載入不同。Codex 建好 worktree 後的做法不變；選擇回到既有 worktree 時，現在會正確給出 `codex` 指令，原本給的是 `claude`。
 - `[fix][tooling]` `skill-auditor`（`skill-toolbox` 0.1.9）的 `audit_skill.sh`，`-o`／`--output` 後面沒有給路徑時，改成印出錯誤並以 exit 1 結束。原本在 macOS 內建的 bash 3.2 上，什麼都沒稽核卻以 exit 0 結束。
@@ -121,6 +122,7 @@ Each entry uses two labels:
 
 #### Fixed
 
+- `[fix][core]` `goal-preflight` (`quality-gates` 0.5.1) now blocks before the start when a link is not on the list of files the run may change but the file it points to is, such as an `AGENTS.md` that points to `CLAUDE.md`. The lock reads through the link, so a run that changed the file used to end in NOT DONE at the finish, after all the work. The message names the link and says to list it too, or to protect the file instead.
 - `[fix][core]` When Ctrl-C or a request to end interrupts `team-task` (`quality-gates` 0.5.0) during the proposals, it now stops every running AI and waits for their cleanup before it ends; a second Ctrl-C does not disturb the cleanup.
 - `[fix][integration]` After creating a worktree, `task-bootstrap` (`repo-workflow` 0.3.3) in Claude Code now first asks the user to type `/cd <path>`, which moves the current conversation there without a handoff file or a new session; `cd ... && claude` stays as the fallback. The earlier statement that a session cannot switch was wrong. `baseline` mode still recommends a new session first, because on Claude Code 2.1.358 a skill that exists only in the new worktree did not appear after `/cd`, although the official documentation says skills load right after the move. In Codex the step after creating a worktree is unchanged; choosing to return to an existing worktree now gives the `codex` command instead of `claude`.
 - `[fix][tooling]` `audit_skill.sh` in `skill-auditor` (`skill-toolbox` 0.1.9) now prints an error and exits 1 when `-o`/`--output` has no path. Under the bash 3.2 that ships with macOS it used to exit 0 without auditing anything.

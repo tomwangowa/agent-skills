@@ -47,6 +47,7 @@ FILLED = {
 TOOL_OK, TOOL_BAD = "the verification tool passes on what works", "the verification tool catches the broken version"
 NOT_YET, ONCE = "the completion check fails before the work", "the completion check can pass"
 UNCLEAR, PLAIN = "no file that judges the work is open by accident", "the files the run may change are plain paths"
+LINKED = "no locked link to a file the run may change"
 # What is spoiled: (file, old text, new text, the start of the one BLOCK line it must cause).
 SPOILED = {
     "a goal left open": ("brief", "Enter keeps the text.\n", "\n", "目標"),
@@ -265,6 +266,44 @@ class PreflightTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as other:
             (self.root / "checks").symlink_to(other)
             self.assertEqual([line.split(":")[0] for line in self.preflight()[1]], ["no locked link to a folder outside the project"])
+
+    def test_a_link_left_out_of_the_list_while_its_file_may_change_is_blocked(self):
+        # AGENTS.md is often a link to CLAUDE.md. The lock reads through it, so a change of the file counts as a change of the link.
+        brief, link = self.root / ".goal/brief.md", self.root / "AGENTS.md"
+        before = brief.read_text(encoding="utf-8")
+        (self.root / "app/second").symlink_to("main.sh")
+        for target, file in (("app/main.sh", "app/main.sh"), ("app/not-yet.md", "app/not-yet.md"), ("app/checks/../main.sh", "app/main.sh"), ("app/second", "app/main.sh")):
+            with self.subTest(target):
+                link.unlink(missing_ok=True)
+                brief.write_text(before, encoding="utf-8")
+                link.symlink_to(target)
+                code, blocked, output = self.preflight()
+                self.assertEqual((code, len(blocked)), (1, 1), output)
+                self.assertTrue(blocked[0].startswith(LINKED), blocked)
+                self.assertIn(f"AGENTS.md -> {file}", blocked[0])
+                brief.write_text(before.replace("可以修改的檔案：`app`", "可以修改的檔案：`app`、`AGENTS.md`", 1), encoding="utf-8")
+                code, blocked, output = self.preflight()
+                self.assertEqual((code, blocked), (0, []), output)
+
+    def test_the_finish_accepts_a_change_through_a_listed_link(self):
+        brief = self.root / ".goal/brief.md"
+        brief.write_text(brief.read_text(encoding="utf-8").replace("可以修改的檔案：`app`", "可以修改的檔案：`app`、`AGENTS.md`", 1), encoding="utf-8")
+        (self.root / "AGENTS.md").symlink_to("app/main.sh")
+        output = self.preflight()[2]
+        (self.root / "app/main.sh").write_text("echo changed")
+        (self.root / "app/done").write_text("x")
+        self.review(output)
+        self.assertEqual(self.finish(output)[:2], (0, "DONE"))
+
+    def test_links_that_cannot_change_with_the_work_are_left_alone(self):
+        with tempfile.NamedTemporaryFile() as outside:
+            for target in ("lib/__init__.py", "app/checks/deep/helper.py", "app", "itself", outside.name):
+                with self.subTest(target):
+                    link = self.root / "itself"
+                    link.unlink(missing_ok=True)
+                    link.symlink_to(target)
+                    code, blocked, output = self.preflight()
+                    self.assertEqual((code, blocked), (0, []), output)
 
     def test_half_width_punctuation_and_other_line_ends_are_read(self):
         path = self.root / ".goal/brief.md"

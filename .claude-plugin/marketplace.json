@@ -22,7 +22,7 @@
       "displayName": "Towa: Quality Gates",
       "name": "quality-gates",
       "source": "./plugins/claude/quality-gates",
-      "version": "0.5.0"
+      "version": "0.5.1"
     },
     {
       "description": "technical-decisions skills",
