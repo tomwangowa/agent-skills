@@ -2,15 +2,15 @@
   "files": {
     ".claude-plugin/plugin.json": {
       "mode": 420,
-      "sha256": "908e68bbe6831fba5005381f294bb22acb454f54d73ea896162ad4b37d5af919"
+      "sha256": "99d90ab091ce7dbc32d0d50261780c75c6f1c17c821e3e3af4dd8bc83a323336"
     },
     ".source.json": {
       "mode": 420,
-      "sha256": "45b6d53a4d9308548e104aec48991e92ba2fc9208b444d500e31e565a90b271e"
+      "sha256": "f15388d72bbf57e0757a345bb29b3bed6d5867cb2745a8ddb5887d55681a4e93"
     },
     "README.md": {
       "mode": 420,
-      "sha256": "0b333379b109531eb0d271961e04fd4fcd1426a03caa7193e70401b9c6476d85"
+      "sha256": "4bda6d5863375bfa61ef9c8411d566cd3917d99e8d60ae0bf80e47c9f44601ac"
     },
     "hooks/hooks.json": {
       "mode": 420,
@@ -94,7 +94,7 @@
     },
     "skills/goal-preflight/scripts/preflight.py": {
       "mode": 493,
-      "sha256": "06727d29be7d0e19e0a3cb12b547c7a9681c430d31ce3911fdefa86f1c001049"
+      "sha256": "363d3ddfec5b5424ca40b608952df325a8036751625376d6a3e7e910adb5b839"
     },
     "skills/pr-review-assistant/README.md": {
       "mode": 420,
