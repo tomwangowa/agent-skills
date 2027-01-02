@@ -203,6 +203,30 @@ class PreflightTest(unittest.TestCase):
                 script.write_text(DONE.replace("exit 1", f"# {line}\nexit 1"))
                 self.assertEqual([found.split(":")[0] for found in self.preflight()[1]], [UNCLEAR])
 
+    def test_files_of_the_same_name_are_told_apart_by_their_module(self):
+        script = self.root / ".goal/check-done.sh"
+        for folder in ("one", "two"):
+            (self.root / "app" / folder).mkdir()
+            (self.root / "app" / folder / "thing.py").write_text("x")
+        for line, expected in (("mock.patch('app.one.thing.run')", ["app/one/thing.py"]), ("python3 thing.py", ["app/one/thing.py", "app/two/thing.py"]),
+                               ("from app.two import thing", ["app/one/thing.py", "app/two/thing.py"]), ("mock.patch('app.three.thing.run')", [])):
+            with self.subTest(line):
+                script.write_text(DONE.replace("exit 1", f"# {line}\nexit 1"))
+                blocked = self.preflight()[1]
+                self.assertEqual([found.split(":")[0] for found in blocked], [UNCLEAR] if expected else [])
+                self.assertEqual([name for name in ("app/one/thing.py", "app/two/thing.py") if name in "".join(blocked)], expected)
+
+    def test_a_script_is_found_through_copies_of_another(self):
+        for folder in ("one", "two"):
+            (self.root / "scripts" / folder).mkdir(parents=True)
+            (self.root / "scripts" / folder / "run.sh").write_text("sh last.sh")
+        # Long enough that the search has to go on after it met the copy. The last name has no letter to look up.
+        (self.root / "scripts/last.sh").write_text("sh +")
+        (self.root / "scripts/+").write_text("sh app/main.sh")
+        script = self.root / ".goal/check-done.sh"
+        script.write_text(DONE.replace("exit 1", "# scripts/one/run.sh\nexit 1"))
+        self.assertEqual([found.split(":")[0] for found in self.preflight()[1]], [UNCLEAR])
+
     def test_a_test_that_the_check_names_must_be_on_one_side(self):
         brief, script = self.root / ".goal/brief.md", self.root / ".goal/check-done.sh"
         (self.root / "tests").mkdir()

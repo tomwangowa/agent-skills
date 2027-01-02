@@ -88,7 +88,7 @@
       "team-task",
       "goal-preflight"
     ],
-    "version": "0.5.1"
+    "version": "0.5.2"
   },
   "resources": {
     "code-review-claude/README.md": "8f5e0f223be05b76704f3bd80e6d54e45668c515db7762daf1130427e1ffe006",
@@ -109,7 +109,7 @@
     "goal-preflight/scripts/outside_check.py": "25e0ce37b871bc0090653e7771e7578117c2d4ff65383a9494038287331e8fd0",
     "goal-preflight/scripts/outside_material.py": "7f9908445b69848a15a30d871df94646eec8a95b10e22d4b50ff1daecaa8d452",
     "goal-preflight/scripts/outside_send.py": "436f80408c0ef3ca651a2aca18de0d984e6170097fb985bd788c1ff991a81d1b",
-    "goal-preflight/scripts/preflight.py": "06727d29be7d0e19e0a3cb12b547c7a9681c430d31ce3911fdefa86f1c001049",
+    "goal-preflight/scripts/preflight.py": "363d3ddfec5b5424ca40b608952df325a8036751625376d6a3e7e910adb5b839",
     "pr-review-assistant/README.md": "01bf20ce053afa030169f3b5981cc6ab0ac7b51e15ab270893fbb44fd3c162c0",
     "pr-review-assistant/SKILL.md": "43406539bddf59429f87b98d1c2d8eb55989023814d607ea1e97a1f6d94fc9cb",
     "pr-review-assistant/scripts/review_pr.sh": "624fc964d9a614f13a3bb5522b09817da43f5618411058b762142eff25f7f717",

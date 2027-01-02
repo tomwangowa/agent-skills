@@ -14,6 +14,7 @@ locked, except those in .goal.
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import os
@@ -55,6 +56,8 @@ FREE = "open "
 JUDGE = re.compile(r"(^|[^a-z])(tests?|specs?|e2e|checks?|verify|judges?|fixtures?|snapshots?|conftest)([^a-z]|$)", re.I)
 # Files that can start or load another one. Following documents and data too would take minutes in a large project.
 SCRIPTS = ("", ".sh", ".bash", ".zsh", ".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".rb", ".pl", ".php", ".toml", ".cfg", ".ini")
+# The module itself keeps only 512 patterns, and a large project needs more.
+compiled = functools.cache(re.compile)
 # What the run and this script write in .goal. Everything else there is locked.
 OPEN = (LOCK, START, DECISIONS, REVIEW, REVIEWED, ".goal/tmp")
 
@@ -244,26 +247,58 @@ def sha256(path):
     return hashlib.sha256(data).hexdigest()
 
 
-def mentions(text, name):
-    """Whether `text` names the file, or runs or imports it as a Python module, in whatever folder it says it is."""
+@functools.cache
+def signs_of(name):
+    """What in a text shows that it names the file, or runs or imports it as a Python module, in whatever folder it says it is.
+    Each sign is a pattern and a string that is in every match of it, as whole words: that string is much faster to look for."""
     path = Path(name)
-    if path.stem not in text:
-        return False
-    stem, module = re.escape(path.stem), ""
+    stem = re.escape(path.stem)
+    signs = [(path.name, rf"(?<![\w.-]){re.escape(path.name)}(?![\w-])")]
     if path.suffix == ".py":
-        module = rf"|(?:-m|import|from)\s+(?:[\w.]+\.)?{stem}\b|(?<![\w.]){re.escape('.'.join(path.with_suffix('').parts))}\b"
+        # The full module name differs between files of the same name, so it is a sign of its own.
+        module = ".".join(path.with_suffix("").parts)
+        signs += [(path.stem, rf"(?:-m|import|from)\s+(?:[\w.]+\.)?{stem}\b"), (module, rf"(?<![\w.]){re.escape(module)}\b")]
     elif path.suffix in SCRIPTS[5:13]:
-        module = rf"|/{stem}['\"`]"
-    return bool(re.search(rf"(?<![\w.-]){re.escape(path.name)}(?![\w-]){module}", text))
+        signs.append((f"/{path.stem}", rf"/{stem}['\"`]"))
+    return signs
+
+
+def by_sign(names):
+    """The files that each sign stands for, by the longest word of the sign. Files of the same name share their signs."""
+    signs = {}
+    for name in names:
+        for sign in signs_of(name):
+            word = max(re.findall(r"\w+", sign[0]), key=len, default="")
+            signs.setdefault(word, {}).setdefault(sign, set()).add(name)
+    return signs
+
+
+def mentioned(text, signs):
+    """The files that `text` names, runs or imports."""
+    found = set()
+    for word in signs.keys() & {"", *re.findall(r"\w+", text)}:
+        for (part, pattern), names in signs[word].items():
+            if part in text and compiled(pattern).search(text):
+                found |= names
+    return found
+
+
+def uses_folder(text, name):
+    """Whether `text` names the folder itself, not only something in it."""
+    return name in text and bool(re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-]|[/.][\w.])", text))
 
 
 def checking_text(root, commands, locked):
     """The commands and every locked script they reach by name, joined."""
     texts, left = list(commands), {name for name in locked if Path(name).suffix in SCRIPTS and (root / name).is_file() and (root / name).stat().st_size < 1_000_000}
+    signs, seen = by_sign(left), set()
     for text in texts:
-        reached = {name for name in left if mentions(text, name)}
-        left -= reached
-        texts += [(root / name).read_text("utf-8", "replace") for name in sorted(reached)]
+        # A copy of a text that was searched reaches nothing new.
+        if text not in seen:
+            seen.add(text)
+            reached = mentioned(text, signs) & left
+            left -= reached
+            texts += [(root / name).read_text("utf-8", "replace") for name in sorted(reached)]
     return "\n".join(texts)
 
 
@@ -375,15 +410,16 @@ def check_lock(report, root, values):
     report.check("the completion check is a locked file", "" if script in locked else f"{script or 'it'} must be the path of a file that the run may not change, such as .goal/check-done.sh")
     command = values.get("工具正常", "")
     if command:
-        report.check("the verification tool is a locked file", "" if any(mentions(command, name) for name in locked) else "the command must name its script, and the run may not change that script. Put `npm test` or `make` in a script under .goal/tools")
+        report.check("the verification tool is a locked file", "" if mentioned(command, by_sign(locked)) else "the command must name its script, and the run may not change that script. Put `npm test` or `make` in a script under .goal/tools")
     # A checking script inside a folder that the run may change would let it pass by editing that script.
     text = checking_text(root, [command, values.get("完成檢查", "")], locked)
     folders = {parent.as_posix() for name in free for parent in Path(name).parents} - {"."}
-    unclear = {name for name in free if name not in may and (mentions(text, name) or JUDGE.search(name) and not any(is_under(name, [entry]) and JUDGE.search(entry) for entry in may))}
+    used = mentioned(text, by_sign(free))
+    unclear = {name for name in free if name not in may and (name in used or JUDGE.search(name) and not any(is_under(name, [entry]) and JUDGE.search(entry) for entry in may))}
     for name in may:
-        if (root / name).is_dir() and re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-]|[/.][\w.])", text):
+        if (root / name).is_dir() and uses_folder(text, name):
             report.remind(f"the checks use the folder {name}, which the run may change: it could empty the tests in there")
-    unclear |= {name for name in folders if "/" in name and name not in may and is_under(name, may) and re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-]|[/.][\w.])", text)}
+    unclear |= {name for name in folders if "/" in name and name not in may and is_under(name, may) and uses_folder(text, name)}
     report.check("no file that judges the work is open by accident",
                  f"put each under 可以修改的檔案 by its own path (part of the work) or under 其中不可修改的檔案 (part of the check): {', '.join(sorted(unclear)[:40])}{' and more' if len(unclear) > 40 else ''}" if unclear else "")
     return locked, free
